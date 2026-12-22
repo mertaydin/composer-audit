@@ -14,14 +14,34 @@ trap 'rm -rf "$WORK"' EXIT
 
 FAILED=0
 
+# Reports a failure. On GitHub Actions it is also written as an error
+# annotation (with the last lines of output), which can be read through the
+# public API without downloading the job log.
+fail() {
+    local title="$1" log="${2:-}"
+    echo "✗ $title" >&2
+    FAILED=1
+
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        local body=""
+        # Annotation escaping: % → %25, newline → %0A (carriage returns dropped)
+        [[ -n "$log" && -f "$log" ]] && body="$(tail -n 40 "$log" | tr -d '\r' \
+            | sed 's/%/%25/g' | awk '{ printf "%s%s", (NR > 1 ? "%0A" : ""), $0 }')"
+        echo "::error title=smoke test: ${title//[:,]/ }::${body:-$title}"
+    fi
+}
+
 # Two projects: one without dependencies, one with a single small dependency
 mkdir -p "$WORK/projects/empty" "$WORK/projects/small"
 echo '{"name":"example/empty","require":{}}' > "$WORK/projects/empty/composer.json"
 echo '{"name":"example/small","require":{"psr/log":"^1.0"}}' > "$WORK/projects/small/composer.json"
 
 for P in empty small; do
-    (cd "$WORK/projects/$P" && composer update --no-interaction --no-progress --quiet) \
-        || { echo "ERROR: composer update ($P)" >&2; exit 1; }
+    if ! (cd "$WORK/projects/$P" && composer update --no-interaction --no-progress) > "$WORK/setup.log" 2>&1; then
+        cat "$WORK/setup.log"
+        fail "composer update ($P)" "$WORK/setup.log"
+        exit 1
+    fi
 done
 
 cat > "$WORK/config.ini" <<INI
@@ -38,13 +58,15 @@ check() {
     local name="$1"; shift
     local code=0
 
+    local log="$WORK/$name.log"
+
     echo
     echo "▶ composer-audit $*"
-    "$BIN" --config "$WORK/config.ini" --no-color "$@" || code=$?
+    "$BIN" --config "$WORK/config.ini" --no-color "$@" > "$log" 2>&1 || code=$?
+    cat "$log"
 
     if (( code > 1 )); then
-        echo "✗ $name: exit code $code" >&2
-        FAILED=1
+        fail "$name: exit code $code" "$log"
     else
         echo "✓ $name: exit code $code"
     fi
@@ -68,15 +90,15 @@ check run-legacy   --only small            # no command + option = run
 check legacy-flag  --fast-audit --favorites
 
 for F in report.md report.json report.csv; do
-    [[ -s "$WORK/$F" ]] || { echo "✗ report not written: $F" >&2; FAILED=1; }
+    [[ -s "$WORK/$F" ]] || fail "report not written: $F"
 done
 
 php -r 'json_decode(file_get_contents($argv[1]), flags: JSON_THROW_ON_ERROR);' "$WORK/report.json" \
-    || { echo "✗ report.json is not valid JSON" >&2; FAILED=1; }
+    > "$WORK/json.log" 2>&1 || fail "report.json is not valid JSON" "$WORK/json.log"
 
 # Invalid usage must return 2
-"$BIN" audit --only x --favorites >/dev/null 2>&1
-[[ $? -eq 2 ]] || { echo "✗ --only + --favorites did not return 2" >&2; FAILED=1; }
+"$BIN" audit --only x --favorites > "$WORK/usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--only + --favorites did not return 2" "$WORK/usage.log"
 
 echo
 (( FAILED == 0 )) && echo "✓ smoke test passed" || echo "✗ smoke test failed" >&2
