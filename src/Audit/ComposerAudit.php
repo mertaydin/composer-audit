@@ -18,9 +18,18 @@ final class ComposerAudit
     ) {
     }
 
-    /** Null if unparseable (composer failed). */
-    public static function parse(string $json): ?self
+    /**
+     * Null if unparseable (composer failed).
+     *
+     * A project without any installed packages is not an error: composer then
+     * prints "No packages - skipping audit." to stderr (not JSON) and exits 0.
+     */
+    public static function parse(string $json, int $exitCode = 0, string $stderr = ''): ?self
     {
+        if ($exitCode === 0 && trim($json) === '' && str_contains($stderr, 'No packages - skipping audit')) {
+            return new self([], 0, []);
+        }
+
         $data = Json::decode($json);
 
         if ($data === null) {

@@ -159,7 +159,7 @@ final class AuditCommand extends ScanCommand
             return ['fail', '! Timeout', 'yellow', [], '! timeout'];
         }
 
-        $audit = ComposerAudit::parse($r->stdout);
+        $audit = ComposerAudit::parse($r->stdout, $r->exitCode, $r->stderr);
 
         if ($audit === null) {
             $this->cFail++;
