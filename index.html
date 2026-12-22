@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>composer-audit apt repository</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #222; }
+  pre  { background: #f4f4f4; padding: 1rem; overflow-x: auto; border-radius: 6px; }
+  code { font-family: ui-monospace, monospace; font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>composer-audit</h1>
+<p>composer audit, update checks, outdated packages, Laravel support status
+and PHP compatibility checks across every PHP project in a directory.
+Ubuntu 22.04 and later.</p>
+
+<h2>Installation</h2>
+<pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://mertaydin.github.io/composer-audit/composer-audit.gpg | sudo tee /etc/apt/keyrings/composer-audit.gpg &gt; /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/composer-audit.gpg] https://mertaydin.github.io/composer-audit stable main" \
+  | sudo tee /etc/apt/sources.list.d/composer-audit.list
+sudo apt update
+sudo apt install composer-audit
+composer-audit doctor</code></pre>
+
+<p>Updates arrive with a regular <code>sudo apt upgrade</code>.</p>
+
+<h2>One-off install without adding the repository</h2>
+<pre><code>curl -fsSLO https://mertaydin.github.io/composer-audit/pool/main/c/composer-audit/composer-audit_0.1.0_all.deb
+sudo apt install ./composer-audit_0.1.0_all.deb</code></pre>
+
+<h2>Signing key</h2>
+<pre><code>ED87 B081 BBC0 66CD BC3A  D482 8DB5 517F 2A01 8EA7</code></pre>
+</body>
+</html>

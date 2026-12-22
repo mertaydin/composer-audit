@@ -1,0 +1,28 @@
+Architectures: amd64 arm64
+Codename: stable
+Components: main
+Date: Tue, 22 Dec 2026 20:00:56 +0000
+Description: composer-audit apt repository
+Label: composer-audit
+Origin: composer-audit
+Suite: stable
+MD5Sum:
+ 19eecafa266a02c302aa8fad9d76a02e             1244 main/binary-amd64/Packages
+ d233024ef0153e45d028a4ccee5e92f1              746 main/binary-amd64/Packages.gz
+ 19eecafa266a02c302aa8fad9d76a02e             1244 main/binary-arm64/Packages
+ d233024ef0153e45d028a4ccee5e92f1              746 main/binary-arm64/Packages.gz
+SHA1:
+ a237cc802daff5c5427e3ff4591a930c77c2b186             1244 main/binary-amd64/Packages
+ e68d7ea4f4730c17605297c5d7ebdfaf56aa7248              746 main/binary-amd64/Packages.gz
+ a237cc802daff5c5427e3ff4591a930c77c2b186             1244 main/binary-arm64/Packages
+ e68d7ea4f4730c17605297c5d7ebdfaf56aa7248              746 main/binary-arm64/Packages.gz
+SHA256:
+ 92f918c8e0fe389b031fc513c5fbbcc5bd58c81741be3778b65b455d32d912f7             1244 main/binary-amd64/Packages
+ e7d0a38b569fb824449e4f1bb2657f71ab155e2d7a769450c2ce077801780173              746 main/binary-amd64/Packages.gz
+ 92f918c8e0fe389b031fc513c5fbbcc5bd58c81741be3778b65b455d32d912f7             1244 main/binary-arm64/Packages
+ e7d0a38b569fb824449e4f1bb2657f71ab155e2d7a769450c2ce077801780173              746 main/binary-arm64/Packages.gz
+SHA512:
+ ac0f2ea468cb8ea64101c0a564e6a67de99763a2c09c2000eb634b6c4fcd1a40703977b55319cd68943acb29b3bdaa46186489e4d0cc68a38dd729b0074fdb44             1244 main/binary-amd64/Packages
+ 5284ea65df89d7694ce95d86e1994e17c2dec3f125ce5915138d790139b2f97538bfbec37020bfc73a2f6e23c16ea880be1f14086ea9f9a5fbc447dc17736d82              746 main/binary-amd64/Packages.gz
+ ac0f2ea468cb8ea64101c0a564e6a67de99763a2c09c2000eb634b6c4fcd1a40703977b55319cd68943acb29b3bdaa46186489e4d0cc68a38dd729b0074fdb44             1244 main/binary-arm64/Packages
+ 5284ea65df89d7694ce95d86e1994e17c2dec3f125ce5915138d790139b2f97538bfbec37020bfc73a2f6e23c16ea880be1f14086ea9f9a5fbc447dc17736d82              746 main/binary-arm64/Packages.gz
