@@ -1,0 +1,262 @@
+# composer-audit
+
+A command-line tool that runs `composer audit`, `npm audit`, update checks,
+outdated-package checks, Laravel support status and PHP compatibility checks
+across every PHP project in a directory. Written in plain PHP (only `php-cli`
+is required) and installed with apt as a `.deb` package.
+
+## Installation
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://mertaydin.github.io/composer-audit/composer-audit.gpg \
+  | sudo tee /etc/apt/keyrings/composer-audit.gpg > /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/composer-audit.gpg] https://mertaydin.github.io/composer-audit stable main" \
+  | sudo tee /etc/apt/sources.list.d/composer-audit.list
+sudo apt update
+sudo apt install composer-audit
+composer-audit doctor
+```
+
+On Ubuntu it can also be installed from the PPA (once published):
+
+```bash
+sudo add-apt-repository ppa:mertaydin/composer-audit
+sudo apt install composer-audit
+```
+
+Updates arrive with `sudo apt upgrade`. To try it without adding a repository,
+download the `.deb` from the [Releases](https://github.com/mertaydin/composer-audit/releases)
+page and install it with `sudo apt install ./FILE.deb`.
+
+## Requirements
+
+- Ubuntu 22.04 / 24.04 or later
+- PHP 8.1+ (`php-cli`; no extra extensions needed)
+- composer 2.4+ on PATH (the composer in the Ubuntu 22.04 archive is 2.2 and
+  lacks `composer audit`, so it is not a package dependency)
+- Optional: `npm` (npm audit), `git` (commit/push), `curl` (e-mail via SMTP)
+  or `sendmail`, passwordless `sudo` (per-project PHP switching)
+
+## Usage
+
+```bash
+cd ~/Code && composer-audit audit       # projects in the current directory
+composer-audit audit --dir ~/Code      # or pass the directory
+composer-audit doctor                  # check installation and configuration
+composer-audit projects --favorites    # list discovered projects
+composer-audit audit --square          # composer + npm audit + updates, tile view
+composer-audit --fast-update --only api,web   # short flags work too
+composer-audit laravel                 # Laravel version and support status
+composer-audit php                     # PHP constraint and platform compatibility
+composer-audit run                     # interactive: audit → update → commit → push
+composer-audit --yes --only api        # no command + options = run
+composer-audit help
+```
+
+Reports and e-mail (all scan commands and `run`):
+
+```bash
+composer-audit audit --report ~/reports/audit-{date}.md      # .md / .csv / .json
+composer-audit audit --quiet --notify                        # e-mail if issues are found
+composer-audit outdated --notify-email a@x.com,b@x.com --notify-always
+composer-audit test-email                                    # test the e-mail setup
+```
+
+E-mail settings live in `~/.config/composer-audit/mail.conf` (permissions must be `600`):
+
+```bash
+NOTIFY_EMAIL="team@example.com"
+MAIL_FROM="Composer Audit <audit@example.com>"
+SMTP_URL="smtps://smtp.example.com:465"   # if unset, the system sendmail is used
+SMTP_USER="audit@example.com"
+SMTP_PASS="..."
+# SMTP_STARTTLS=0                         # with smtp://, do not require TLS
+```
+
+Prompts in interactive mode: `--yes` answers "Y" to audit and update;
+with `--quiet` or without a terminal, no update is performed. Commit and push
+always require manual confirmation.
+
+Exit codes: `0` no issues, `1` issues found, `2` some projects could not be
+checked, or a usage error.
+
+## Configuration
+
+No configuration file is required: by default, projects are discovered in the
+subdirectories of the current directory. For persistent settings, INI files
+are read in order, each overriding the previous one:
+
+1. `/etc/composer-audit/config.ini` (ships with the package; preserved on upgrade)
+2. `~/.config/composer-audit/config.ini` (per user)
+
+With `--config FILE` only that file is read; `--dir` always overrides
+`base_dir`. All keys with descriptions: [`packaging/config.ini`](packaging/config.ini).
+
+```ini
+; ~/.config/composer-audit/config.ini
+base_dir  = ~/Code
+favorites = api, panel, web
+jobs      = 8
+
+; composer runs with this PHP for these projects
+[project_php]
+legacy-project = 8.1
+new-project    = 8.4
+```
+
+With `php_switch = true`, the system PHP is also switched temporarily
+(`sudo -n update-alternatives`) while `[project_php]` projects are processed;
+off by default.
+
+## Short flags
+
+| Command | Short flag |
+|---|---|
+| `audit` | `--fast-audit` |
+| `update-check` | `--fast-update` |
+| `outdated` | `--outdated` |
+| `laravel` | `--laravel-version` |
+| `php` | `--php-version` |
+| `test-email` | `--test-email` |
+| `run` | (no flag) |
+
+## Code layout
+
+```
+bin/composer-audit          entry point, PHP version check, autoloader
+src/Application.php         command dispatch, option validation, help
+src/Cli/                    Args (options), Output (colors), Frame (boxes), Text (widths),
+                            Tiles (--square), Prompt (questions), LiveOutput (live command output)
+src/Config/                 reading and validating INI configuration files
+src/Project/                project discovery (--only, --favorites, favorites first)
+src/Process/                external command execution (timeout, SIGTERM → SIGKILL)
+src/Command/                commands; ScanCommand is the shared flow of scan commands,
+                            InteractiveCommand is the interactive mode (run)
+src/Audit/                  composer / npm / dry-run / outdated output parsers
+src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
+src/Php/                    system PHP switching via update-alternatives
+src/Laravel/                Laravel release schedule and support status
+src/Report/                 --report (md / csv / json)
+src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail)
+packaging/                  .deb definition, /etc config file, build, apt repository, smoke test
+debian/                     source package for the Launchpad PPA
+.github/workflows/          CI and release publishing
+```
+
+Conventions: PHP 8.1 compatible (no readonly classes, typed constants or
+`json_validate`), no external libraries, `mbstring` not required (PCRE `\X`
+is used for widths).
+
+## Development
+
+```bash
+make lint
+make run ARGS="doctor"
+make run ARGS="projects --favorites"
+```
+
+## Packaging
+
+```bash
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.1.0_all.deb
+sudo apt install ./dist/composer-audit_0.1.0_all.deb
+composer-audit doctor
+sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
+```
+
+Installed files:
+
+```
+/usr/bin/composer-audit -> /usr/share/composer-audit/bin/composer-audit
+/usr/share/composer-audit/{bin,src,VERSION}
+/etc/composer-audit/config.ini           (conffile)
+/usr/share/doc/composer-audit/README.md
+/usr/share/doc/composer-audit/copyright
+```
+
+## Publishing (GitHub)
+
+There are two workflows:
+
+- **CI** (`.github/workflows/ci.yml`): on every push, on Ubuntu 22.04 (PHP 8.1)
+  and 24.04 (PHP 8.3): syntax check, `.deb` build, install, and running every
+  command against sample projects with
+  [`packaging/smoke-test.sh`](packaging/smoke-test.sh). It also builds the
+  source package from `debian/` and a `.deb` from it.
+- **Release** (`.github/workflows/release.yml`): on a `vX.Y.Z` tag, builds and
+  tests the `.deb`, attaches it to a GitHub Release, and updates the signed apt
+  repository on the `gh-pages` branch ([`packaging/apt-repo.sh`](packaging/apt-repo.sh)).
+
+### One-time setup
+
+1. Signing key (no passphrase; the secret part lives only in the GitHub secret
+   and in an offline backup):
+
+   ```bash
+   export GNUPGHOME="$(mktemp -d)"
+   gpg --batch --passphrase '' --quick-gen-key \
+       "composer-audit apt <EMAIL>" rsa4096 sign 5y
+   gpg --armor --export-secret-keys > composer-audit-apt-private.asc   # back this up
+   gpg --fingerprint
+   ```
+
+2. In the GitHub repository:
+   - *Settings → Secrets and variables → Actions → Secrets*:
+     `APT_GPG_PRIVATE_KEY` = contents of `composer-audit-apt-private.asc`
+     (plus `APT_GPG_PASSPHRASE` if you set a passphrase)
+   - *Variables* on the same page: `DEB_MAINTAINER` = `Full Name <email>`
+   - *Settings → Actions → General → Workflow permissions*: Read and write
+   - After the first release, *Settings → Pages*: Deploy from a branch →
+     `gh-pages` / `(root)`
+
+3. Delete the `.asc` file from your computer (keep the backup somewhere safe).
+
+### Every release
+
+```bash
+echo 0.2.0 > VERSION
+git commit -am "Release 0.2.0"
+git tag v0.2.0
+git push && git push --tags
+```
+
+Before the key expires, extend it with `gpg --quick-set-expire`, then update
+the secret and the published public key; users re-download `composer-audit.gpg`.
+
+## Publishing (Launchpad PPA)
+
+The source package definition is in [`debian/`](debian/) (native format,
+debhelper 13). CI builds the source package on every push, builds a `.deb`
+from it and tests it.
+
+One-time setup:
+
+1. Create a launchpad.net account; upload your personal GPG key to
+   `keyserver.ubuntu.com` and add it to your Launchpad profile (decrypt the
+   encrypted confirmation e-mail and confirm).
+2. On Launchpad, *Create a new PPA* named `composer-audit`.
+3. Install the tools: `sudo apt install devscripts debhelper dput`
+
+Every release (update `VERSION` and `debian/changelog` first):
+
+```bash
+dch -v 0.2.0 "Description of changes"      # new changelog entry
+dch -r ''                                   # mark the entry as released
+DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
+dput ppa:mertaydin/composer-audit dist/source/*_source.changes
+```
+
+`make source` builds a separate package for each Ubuntu series (`SERIES`,
+default `jammy noble`; e.g. `0.2.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+match the identity of the GPG key registered on Launchpad. When a new Ubuntu
+release comes out, add it, e.g. `SERIES="jammy noble questing"`.
+
+## Roadmap
+
+- man page, bash completion, optional cron file
+- First PPA upload
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

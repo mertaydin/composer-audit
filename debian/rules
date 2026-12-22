@@ -1,0 +1,18 @@
+#!/usr/bin/make -f
+#
+# Nothing to build: files are copied into place via debian/install.
+# The top-level Makefile is for development (make install calls sudo apt),
+# so the auto_* steps are overridden as no-ops to keep debhelper from running it.
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+override_dh_auto_configure:
+override_dh_auto_build:
+override_dh_auto_test:
+override_dh_auto_install:
+
+override_dh_fixperms:
+	dh_fixperms
+	chmod 0755 debian/composer-audit/usr/share/composer-audit/bin/composer-audit

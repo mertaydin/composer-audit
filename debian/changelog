@@ -1,0 +1,8 @@
+composer-audit (0.1.0) UNRELEASED; urgency=medium
+
+  * Initial release.
+  * Commands: audit, update-check, outdated, laravel, php, run, test-email,
+    projects, doctor.
+  * INI configuration, --report (md/csv/json), --notify (SMTP or sendmail).
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Tue, 22 Dec 2026 12:00:00 +0300

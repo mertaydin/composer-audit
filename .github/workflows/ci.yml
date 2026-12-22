@@ -1,0 +1,74 @@
+# On every push and pull request: syntax check, .deb build, install, and
+# running the commands against real projects (22.04 = PHP 8.1, 24.04 = PHP 8.3).
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          php --version | head -1
+          composer --version
+
+      - name: Syntax
+        run: make lint
+
+      - name: .deb
+        run: make deb
+
+      - name: Install
+        run: |
+          sudo apt-get install -y ./dist/composer-audit_*_all.deb
+          dpkg -L composer-audit
+
+      - name: Smoke test
+        run: bash packaging/smoke-test.sh
+
+      - name: Uninstall
+        run: sudo apt-get purge -y composer-audit
+
+  # Mimics what Launchpad does: build a source package from debian/,
+  # build a .deb from the source, install it, run it.
+  debian:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debhelper devscripts lintian
+
+      - name: Source package (unsigned)
+        run: UNSIGNED=1 SERIES=jammy make source
+
+      - name: .deb from source
+        run: |
+          cd "$RUNNER_TEMP"
+          dpkg-source -x "$GITHUB_WORKSPACE"/dist/source/*.dsc src
+          (cd src && dpkg-buildpackage -b -us -uc)
+          dpkg-deb --contents composer-audit_*_all.deb
+          lintian --info --display-info composer-audit_*_all.deb || true
+
+      - name: Install and smoke test
+        run: |
+          sudo apt-get install -y "$RUNNER_TEMP"/composer-audit_*_all.deb
+          test -f /usr/share/doc/composer-audit/copyright
+          test -f /etc/composer-audit/config.ini
+          bash packaging/smoke-test.sh

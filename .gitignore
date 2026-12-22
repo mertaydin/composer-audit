@@ -1,0 +1,4 @@
+build/
+dist/
+config.local.ini
+.DS_Store

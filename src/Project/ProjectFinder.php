@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ComposerAudit\Project;
+
+use ComposerAudit\Config\Config;
+
+/**
+ * Finds the directories under base_dir that contain a composer.json
+ * (same rules as collect_projects in the old .sh script):
+ *
+ *   with --only:      only those, in the given order; names match
+ *                     case-insensitively, and for a path the last segment is used.
+ *   otherwise:        favorites first (in config order), then the rest
+ *                     (alphabetical); --favorites limits it to favorites.
+ */
+final class ProjectFinder
+{
+    public function __construct(private Config $config)
+    {
+    }
+
+    /** @param list<string> $only */
+    public function find(array $only = [], bool $favoritesOnly = false): ProjectList
+    {
+        $base = $this->config->baseDir();
+        $projects = [];
+        $seen = [];
+
+        if ($only !== []) {
+
+            $notFound = [];
+
+            foreach ($only as $wanted) {
+
+                $dir = $this->findDir($wanted);
+
+                if ($dir === null) {
+                    $notFound[] = $wanted;
+                    continue;
+                }
+
+                if (isset($seen[$dir])) {
+                    continue;
+                }
+
+                $seen[$dir] = true;
+                $projects[] = $this->make($dir);
+            }
+
+            return new ProjectList($projects, $notFound, []);
+        }
+
+        $missing = [];
+
+        foreach ($this->config->favorites() as $name) {
+
+            $dir = $base . '/' . $name;
+
+            if (is_file($dir . '/composer.json')) {
+                $projects[] = $this->make($dir);
+                $seen[$name] = true;
+            } else {
+                $missing[] = $name;
+            }
+        }
+
+        if (!$favoritesOnly) {
+            foreach ($this->subdirs() as $name) {
+                if (!isset($seen[$name]) && is_file("{$base}/{$name}/composer.json")) {
+                    $projects[] = $this->make("{$base}/{$name}");
+                }
+            }
+        }
+
+        return new ProjectList($projects, [], $missing);
+    }
+
+    private function findDir(string $wanted): ?string
+    {
+        $base = $this->config->baseDir();
+        $wanted = basename(rtrim($wanted, '/'));
+
+        if ($wanted === '' || $wanted === '.' || $wanted === '..') {
+            return null;
+        }
+
+        if (is_file("{$base}/{$wanted}/composer.json")) {
+            return "{$base}/{$wanted}";
+        }
+
+        // Case-insensitive match (ASCII; good enough for project names)
+        foreach ($this->subdirs() as $name) {
+            if (strcasecmp($name, $wanted) === 0 && is_file("{$base}/{$name}/composer.json")) {
+                return "{$base}/{$name}";
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> subdirectory names in base_dir, in byte order */
+    private function subdirs(): array
+    {
+        $base = $this->config->baseDir();
+        $entries = @scandir($base);
+
+        if ($entries === false) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $entries,
+            static fn (string $e) => $e[0] !== '.' && is_dir("{$base}/{$e}")
+        ));
+    }
+
+    private function make(string $dir): Project
+    {
+        $name = basename($dir);
+
+        return new Project(
+            $name,
+            $dir,
+            in_array($name, $this->config->favorites(), true),
+            $this->config->phpBinaryFor($name),
+        );
+    }
+}

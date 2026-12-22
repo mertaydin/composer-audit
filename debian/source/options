@@ -1,0 +1,6 @@
+# Excluded from the source package (the first line keeps dpkg's default list)
+tar-ignore
+tar-ignore = dist
+tar-ignore = build
+tar-ignore = config.local.ini
+tar-ignore = .DS_Store

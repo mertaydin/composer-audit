@@ -1,0 +1,95 @@
+# On a vX.Y.Z tag: builds and tests the .deb, attaches it to a GitHub
+# Release, and updates the signed apt repository on the gh-pages branch.
+#
+# One-time setup (README > Publishing):
+#   secrets.APT_GPG_PRIVATE_KEY   signing key (gpg --armor --export-secret-keys)
+#   secrets.APT_GPG_PASSPHRASE    key passphrase (leave empty if none)
+#   vars.DEB_MAINTAINER           "Full Name <you@example.com>"
+#   Settings > Pages: Deploy from a branch → gh-pages / (root)
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+# Keep two tags from writing to gh-pages at the same time
+concurrency:
+  group: apt-repo
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches VERSION
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag is $GITHUB_REF_NAME but the VERSION file says $VERSION"
+            exit 1
+          fi
+
+      - name: Syntax
+        run: make lint
+
+      - name: .deb
+        env:
+          MAINTAINER: ${{ vars.DEB_MAINTAINER }}
+        run: make deb
+
+      - name: Install and smoke test
+        run: |
+          sudo apt-get install -y ./dist/composer-audit_*_all.deb
+          bash packaging/smoke-test.sh
+
+      - name: GPG key
+        env:
+          KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::APT_GPG_PRIVATE_KEY secret is not set"
+            exit 1
+          fi
+          printf '%s\n' "$KEY" | gpg --batch --import
+          gpg --list-secret-keys --keyid-format long
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/composer-audit_*_all.deb \
+            --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: apt repository (gh-pages)
+        env:
+          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git fetch --depth=1 origin gh-pages; then
+            git worktree add site FETCH_HEAD
+            git -C site checkout -B gh-pages
+          else
+            git worktree add --orphan -b gh-pages site
+          fi
+
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+
+          bash packaging/apt-repo.sh site dist/composer-audit_*_all.deb "https://$OWNER.github.io/$REPO"
+
+          git -C site add -A
+          git -C site commit -q -m "composer-audit $GITHUB_REF_NAME"
+          git -C site push origin gh-pages
+
+      - name: Summary
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO="${GITHUB_REPOSITORY#*/}"
+          echo "apt repository: https://$OWNER.github.io/$REPO" >> "$GITHUB_STEP_SUMMARY"
