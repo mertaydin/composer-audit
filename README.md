@@ -7,6 +7,30 @@ is required) and installed with apt as a `.deb` package.
 
 ## Installation
 
+Pick **one** of the two package sources. Both install the same tool and both
+deliver updates through `sudo apt upgrade`.
+
+### Option 1: Ubuntu PPA (Launchpad)
+
+For Ubuntu 22.04 (jammy) and 24.04 (noble). Packages are built and signed by
+Launchpad.
+
+```bash
+sudo apt install software-properties-common   # provides add-apt-repository (minimal servers)
+sudo add-apt-repository ppa:mertaydin/composer-audit
+sudo apt update
+sudo apt install composer-audit
+composer-audit doctor
+```
+
+PPA page and build status:
+[launchpad.net/~mertaydin/+archive/ubuntu/composer-audit](https://launchpad.net/~mertaydin/+archive/ubuntu/composer-audit)
+
+### Option 2: apt repository on GitHub Pages
+
+Works on any Ubuntu 22.04+ or Debian release with PHP 8.1+. New versions
+appear here first, as soon as they are released on GitHub.
+
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://mertaydin.github.io/composer-audit/composer-audit.gpg \
@@ -17,18 +41,6 @@ sudo apt update
 sudo apt install composer-audit
 composer-audit doctor
 ```
-
-On Ubuntu it can also be installed from the PPA:
-
-```bash
-sudo add-apt-repository ppa:mertaydin/composer-audit
-sudo apt install composer-audit
-```
-
-> **Note:** version 0.1.0 has been uploaded to the PPA. Its builds are
-> waiting in Launchpad's build queue and will be available once they have
-> been built. Until then, use the apt repository above. Build status:
-> [launchpad.net/~mertaydin/+archive/ubuntu/composer-audit](https://launchpad.net/~mertaydin/+archive/ubuntu/composer-audit/+builds?build_state=all)
 
 Updates arrive with `sudo apt upgrade`. To try it without adding a repository,
 download the `.deb` from the [Releases](https://github.com/mertaydin/composer-audit/releases)
@@ -260,7 +272,6 @@ release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 ## Roadmap
 
 - man page, bash completion, optional cron file
-- First PPA builds (0.1.0 uploaded, waiting for Launchpad builders)
 
 ## License
 

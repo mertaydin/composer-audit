@@ -119,6 +119,23 @@ and PHP compatibility checks across every PHP project in a directory.
 Ubuntu 22.04 and later.</p>
 
 <h2>Installation</h2>
+<p>Pick <strong>one</strong> of the two package sources below. Both give the
+same tool and both deliver updates through <code>sudo apt upgrade</code>.</p>
+
+<h3>Option 1: Ubuntu PPA (Launchpad)</h3>
+<p>For Ubuntu 22.04 (jammy) and 24.04 (noble). Packages are built and signed
+by Launchpad.</p>
+<pre><code>sudo apt install software-properties-common   # provides add-apt-repository (minimal servers)
+sudo add-apt-repository ppa:mertaydin/composer-audit
+sudo apt update
+sudo apt install $PKG
+$PKG doctor</code></pre>
+<p>PPA page and build status:
+<a href="https://launchpad.net/~mertaydin/+archive/ubuntu/composer-audit">launchpad.net/~mertaydin/+archive/ubuntu/composer-audit</a></p>
+
+<h3>Option 2: this apt repository (GitHub)</h3>
+<p>Works on any Ubuntu 22.04+ or Debian release with PHP 8.1+. New versions
+appear here first, as soon as they are released on GitHub.</p>
 <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL $URL/$PKG.gpg | sudo tee /etc/apt/keyrings/$PKG.gpg &gt; /dev/null
 echo "deb [signed-by=/etc/apt/keyrings/$PKG.gpg] $URL $SUITE $COMPONENT" \\
@@ -127,14 +144,17 @@ sudo apt update
 sudo apt install $PKG
 $PKG doctor</code></pre>
 
-<p>Updates arrive with a regular <code>sudo apt upgrade</code>.</p>
-
-<h2>One-off install without adding the repository</h2>
+<h2>One-off install without adding a repository</h2>
 <pre><code>curl -fsSLO $URL/$POOL/$LATEST
 sudo apt install ./$LATEST</code></pre>
 
-<h2>Signing key</h2>
+<p>This does not update automatically.</p>
+
+<h2>Signing key (option 2)</h2>
 <pre><code>$(gpg --batch --fingerprint "$KEY" 2>/dev/null | sed -n '2p' | sed 's/^ *//')</code></pre>
+
+<p>Source code, issues and release notes:
+<a href="https://github.com/mertaydin/$PKG">github.com/mertaydin/$PKG</a></p>
 </body>
 </html>
 HTML
