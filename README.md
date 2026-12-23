@@ -18,12 +18,17 @@ sudo apt install composer-audit
 composer-audit doctor
 ```
 
-On Ubuntu it can also be installed from the PPA (once published):
+On Ubuntu it can also be installed from the PPA:
 
 ```bash
 sudo add-apt-repository ppa:mertaydin/composer-audit
 sudo apt install composer-audit
 ```
+
+> **Note:** version 0.1.0 has been uploaded to the PPA. Its builds are
+> waiting in Launchpad's build queue and will be available once they have
+> been built. Until then, use the apt repository above. Build status:
+> [launchpad.net/~mertaydin/+archive/ubuntu/composer-audit](https://launchpad.net/~mertaydin/+archive/ubuntu/composer-audit/+builds?build_state=all)
 
 Updates arrive with `sudo apt upgrade`. To try it without adding a repository,
 download the `.deb` from the [Releases](https://github.com/mertaydin/composer-audit/releases)
@@ -255,7 +260,7 @@ release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 ## Roadmap
 
 - man page, bash completion, optional cron file
-- First PPA upload
+- First PPA builds (0.1.0 uploaded, waiting for Launchpad builders)
 
 ## License
 
