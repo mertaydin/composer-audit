@@ -34,6 +34,19 @@ jobs:
             exit 1
           fi
 
+      - name: Maintainer is set
+        env:
+          MAINTAINER: ${{ vars.DEB_MAINTAINER }}
+        run: |
+          if [ -z "$MAINTAINER" ]; then
+            echo "::error::Repository variable DEB_MAINTAINER is empty (Settings > Secrets and variables > Actions > Variables, not Secrets)"
+            exit 1
+          fi
+          case "$MAINTAINER" in
+            *" <"*@*">") ;;
+            *) echo "::error::DEB_MAINTAINER must look like 'Full Name <email>', got: $MAINTAINER"; exit 1 ;;
+          esac
+
       - name: Syntax
         run: make lint
 
