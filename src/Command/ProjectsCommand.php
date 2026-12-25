@@ -11,12 +11,24 @@ use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Project\ProjectFinder;
 
-/** Lists the discovered projects (honours --only / --favorites). */
+/** Lists the discovered projects (honours --only / --favorites; --names: plain list). */
 final class ProjectsCommand implements Command
 {
     public function execute(Args $args, Config $config, Output $out, Report $report): int
     {
         $list = (new ProjectFinder($config))->find($args->only(), $args->has('favorites'));
+
+        // Plain list for scripts and shell completion
+        if ($args->has('names')) {
+            // Directory name: --only matches case-insensitively
+            foreach ($list->projects as $p) {
+                if (@fwrite(STDOUT, basename($p->dir) . "\n") === false) {
+                    break;  // reader went away (e.g. | head)
+                }
+            }
+
+            return $list->count() > 0 ? 0 : 2;
+        }
         $frame = new Frame($out);
 
         $frame->header('PROJECTS', $config->baseDir());

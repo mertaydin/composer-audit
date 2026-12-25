@@ -117,7 +117,16 @@ if [[ "$BIN" == "composer-audit" ]]; then
     for U in composer-audit@.service composer-audit@.timer; do
         [[ -f "/usr/lib/systemd/system/$U" || -f "/lib/systemd/system/$U" ]] || fail "systemd unit not installed: $U"
     done
+    [[ -f /usr/share/bash-completion/completions/composer-audit ]] || fail "bash completion not installed"
 fi
+
+# projects --names: plain list, one name per line (used by the completion)
+"$BIN" --config "$WORK/config.ini" projects --names > "$WORK/names.log" 2>&1 || fail "projects --names failed" "$WORK/names.log"
+grep -qx "small" "$WORK/names.log" || fail "projects --names: 'small' not listed" "$WORK/names.log"
+! grep -q "[║★]" "$WORK/names.log" || fail "projects --names: output is not a plain list" "$WORK/names.log"
+
+"$BIN" audit --names > "$WORK/names-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--names outside projects did not return 2" "$WORK/names-usage.log"
 
 for F in report.md report.json report.csv; do
     [[ -s "$WORK/$F" ]] || fail "report not written: $F"

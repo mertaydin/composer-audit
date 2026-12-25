@@ -32,6 +32,7 @@ final class Args
         'config'        => [null, true,  false],
         'dir'           => ['d',  true,  false],
         'no-color'      => [null, false, false],
+        'names'         => [null, false, false],
         'help'          => ['h',  false, false],
         'version'       => ['V',  false, false],
     ];
@@ -47,7 +48,7 @@ final class Args
     ];
 
     /** Options that do not start the 'run' command when given alone */
-    private const LOCAL_ONLY = ['config', 'no-color', 'help', 'version'];
+    private const LOCAL_ONLY = ['config', 'no-color', 'help', 'version', 'names'];
 
     /**
      * @param array<string, true|string|list<string>> $options

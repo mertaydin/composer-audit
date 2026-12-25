@@ -86,18 +86,23 @@ final class ProjectFinder
             return null;
         }
 
-        if (is_file("{$base}/{$wanted}/composer.json")) {
-            return "{$base}/{$wanted}";
-        }
+        // Exact name first, then case-insensitive (ASCII; good enough for
+        // project names). The listing is checked before the path itself so
+        // that the real directory name is used on case-insensitive file
+        // systems too (e.g. a macOS folder shared into a VM).
+        $subdirs = $this->subdirs();
 
-        // Case-insensitive match (ASCII; good enough for project names)
-        foreach ($this->subdirs() as $name) {
-            if (strcasecmp($name, $wanted) === 0 && is_file("{$base}/{$name}/composer.json")) {
-                return "{$base}/{$name}";
+        foreach ([0, 1] as $pass) {
+            foreach ($subdirs as $name) {
+                $match = $pass === 0 ? $name === $wanted : strcasecmp($name, $wanted) === 0;
+
+                if ($match && is_file("{$base}/{$name}/composer.json")) {
+                    return "{$base}/{$name}";
+                }
             }
         }
 
-        return null;
+        return is_file("{$base}/{$wanted}/composer.json") ? "{$base}/{$wanted}" : null;
     }
 
     /** @return list<string> subdirectory names in base_dir, in byte order */

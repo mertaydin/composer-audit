@@ -165,6 +165,10 @@ final class Application
         if ($args->has('square') && !in_array($args->command, self::SQUARE_COMMANDS, true)) {
             throw new UsageException('--square can only be used with ' . implode(', ', self::SQUARE_COMMANDS) . '.');
         }
+
+        if ($args->has('names') && $args->command !== 'projects') {
+            throw new UsageException('--names can only be used with projects.');
+        }
     }
 
     public function version(): string
@@ -208,6 +212,7 @@ final class Application
           --notify-email ADDR  Send an email to these address(es) if issues are found
           --notify-always      Send an email even if there are no issues
           --no-npm             Skip npm audit
+          --names              projects: print only the names, one per line
           -y, --yes            Answer "Y" in interactive mode (except commit/push)
           -q, --quiet          No output, no prompts (for cron)
           --config FILE        Use this config file

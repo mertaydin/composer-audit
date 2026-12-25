@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.2.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.3.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -67,7 +67,9 @@ the original shell script).
 Send a test e\-mail using the e\-mail settings.
 .TP
 .B projects
-List the projects found.
+List the projects found. With
+.BR \-\-names ,
+print only the names, one per line (used by the shell completion).
 .TP
 .B doctor
 Check the installation and settings: PHP, composer, other tools,
@@ -138,6 +140,11 @@ Send an e\-mail even if no issues are found.
 .B \-\-no\-npm
 Skip
 .BR "npm audit" .
+.TP
+.B \-\-names
+With
+.BR projects :
+print only the project names, one per line.
 .TP
 .BR \-y ", " \-\-yes
 Answer \(lqY\(rq to the questions of
@@ -337,6 +344,10 @@ Cached Laravel support calendar.
 .TQ
 .I /usr/lib/systemd/system/composer\-audit@.timer
 Scheduled runs.
+.TP
+.I /usr/share/bash\-completion/completions/composer\-audit
+Bash completion for commands, options and project names
+.RB ( \-\-only ).
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

@@ -34,6 +34,7 @@ if command -v php >/dev/null; then
     done < <(find "$ROOT/src" -name '*.php' -print0; printf '%s\0' "$ROOT/bin/$PKG")
     php -r 'exit(parse_ini_file($argv[1], true, INI_SCANNER_RAW) === false ? 1 : 0);' "$ROOT/packaging/config.ini" \
         || { echo "INI error: packaging/config.ini" >&2; exit 1; }
+    bash -n "$ROOT/packaging/completion/$PKG" || { echo "Syntax error: packaging/completion/$PKG" >&2; exit 1; }
 else
     echo "! php not found, syntax check skipped" >&2
 fi
@@ -53,7 +54,8 @@ install -d -m 755 \
     "$TREE/etc/$PKG" \
     "$TREE/usr/share/doc/$PKG" \
     "$TREE/usr/share/man/man1" \
-    "$TREE/usr/lib/systemd/system"
+    "$TREE/usr/lib/systemd/system" \
+    "$TREE/usr/share/bash-completion/completions"
 
 cp -R "$ROOT/bin" "$ROOT/src" "$APP/"
 install -m 644 "$ROOT/VERSION" "$APP/VERSION"
@@ -76,6 +78,9 @@ chmod 644 "$TREE/usr/share/man/man1/$PKG.1.gz"
 # systemd timer template (not enabled; see composer-audit(1), SCHEDULED RUNS)
 install -m 644 "$ROOT/packaging/systemd/$PKG@.service" "$ROOT/packaging/systemd/$PKG@.timer" \
     "$TREE/usr/lib/systemd/system/"
+
+# bash completion (loaded on demand by the bash-completion package)
+install -m 644 "$ROOT/packaging/completion/$PKG" "$TREE/usr/share/bash-completion/completions/$PKG"
 
 # ---------------- DEBIAN/ ----------------
 

@@ -100,6 +100,15 @@ checked, or a usage error.
 
 Full reference: `man composer-audit`.
 
+### Tab completion
+
+The package ships a bash completion script: commands, options, directories
+for `--dir`, files for `--config` / `--report`, and project names for `--only`
+(also after a comma: `--only sabim,Ani<Tab>`). It is loaded by the
+`bash-completion` package (installed on Ubuntu by default); open a new shell
+after installing. `composer-audit projects --names` prints the plain project
+list it uses.
+
 ## Scheduled runs
 
 The package ships a systemd timer template; it is not enabled by default.
@@ -211,8 +220,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.2.0_all.deb
-sudo apt install ./dist/composer-audit_0.2.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.3.0_all.deb
+sudo apt install ./dist/composer-audit_0.3.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -227,6 +236,7 @@ Installed files:
 /usr/share/doc/composer-audit/copyright
 /usr/share/man/man1/composer-audit.1.gz
 /usr/lib/systemd/system/composer-audit@.{service,timer}   (not enabled)
+/usr/share/bash-completion/completions/composer-audit
 ```
 
 The manual page is [`packaging/composer-audit.1`](packaging/composer-audit.1);
@@ -273,9 +283,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.2.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.2.0"
-git tag v0.2.0
+echo 0.3.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.3.0"
+git tag v0.3.0
 git push && git push --tags
 ```
 
@@ -299,20 +309,19 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.2.0 "Description of changes"      # new changelog entry
+dch -v 0.3.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.2.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.3.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- bash completion
 - ignore list for known advisories (with an expiry date)
 - Slack / webhook notifications
 

@@ -1,3 +1,13 @@
+composer-audit (0.3.0) unstable; urgency=medium
+
+  * bash completion for commands, options, directories, files and project
+    names (--only, also after a comma).
+  * projects --names: plain list of project names, one per line.
+  * --only: use the real directory name on case-insensitive file systems
+    (e.g. a macOS folder shared into a VM).
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Fri, 25 Dec 2026 16:10:00 +0300
+
 composer-audit (0.2.0) unstable; urgency=medium
 
   * laravel, php: download the Laravel support calendar from endoflife.date

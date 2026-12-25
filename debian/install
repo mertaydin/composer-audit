@@ -4,3 +4,4 @@ VERSION                 usr/share/composer-audit/
 packaging/config.ini    etc/composer-audit/
 packaging/systemd/composer-audit@.service usr/lib/systemd/system/
 packaging/systemd/composer-audit@.timer   usr/lib/systemd/system/
+packaging/completion/composer-audit usr/share/bash-completion/completions/

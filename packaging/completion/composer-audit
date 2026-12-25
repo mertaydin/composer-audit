@@ -1,0 +1,112 @@
+# bash completion for composer-audit                      -*- shell-script -*-
+#
+# Installed to /usr/share/bash-completion/completions/composer-audit and
+# loaded on demand by the bash-completion package.
+#
+# Completes commands, options, directories for --dir, files for --config and
+# --report, and project names for --only (also after a comma:
+# --only sabim,Ani<Tab>). Project names come from
+# "composer-audit projects --names", honouring --dir and --config already
+# typed on the command line.
+
+_composer_audit()
+{
+    local cur prev words cword
+    _init_completion -n =, || return
+
+    local commands="audit update-check outdated laravel php run test-email projects doctor version help"
+    local options="--dir --only --favorites --jobs --square --report --notify
+        --notify-email --notify-always --no-npm --yes --quiet --config
+        --no-color --help --version --names"
+
+    # --opt=value: complete the value part
+    if [[ $cur == --*=* ]]; then
+        prev=${cur%%=*}
+        cur=${cur#*=}
+    fi
+
+    case $prev in
+        -d | --dir)
+            _filedir -d
+            return
+            ;;
+        --config)
+            _filedir ini
+            return
+            ;;
+        --report)
+            _filedir '@(md|csv|json)'
+            return
+            ;;
+        -j | --jobs)
+            COMPREPLY=($(compgen -W "1 2 4 8" -- "$cur"))
+            return
+            ;;
+        --notify-email)
+            return
+            ;;
+        --only)
+            # Options already on the line that change where projects are found
+            local i extra=()
+            for ((i = 1; i < cword; i++)); do
+                case ${words[i]} in
+                    -d | --dir | --config)
+                        extra+=("${words[i]}" "${words[i + 1]}")
+                        ;;
+                    --dir=* | --config=*)
+                        extra+=("${words[i]}")
+                        ;;
+                esac
+            done
+
+            # Comma-separated list: complete the part after the last comma
+            local prefix="" last=$cur
+            if [[ $cur == *,* ]]; then
+                prefix=${cur%,*},
+                last=${cur##*,}
+            fi
+
+            local names
+            names=$("${words[0]}" projects --names --no-color "${extra[@]}" 2>/dev/null)
+
+            # Leave out names already in the list
+            if [[ -n $prefix ]]; then
+                local chosen=",${prefix,,}" name kept=""
+                while IFS= read -r name; do
+                    [[ $chosen == *",${name,,},"* ]] || kept+=$name$'\n'
+                done <<<"$names"
+                names=$kept
+            fi
+
+            local IFS=$'\n'
+            COMPREPLY=($(compgen -P "$prefix" -W "$names" -- "$last"))
+            compopt -o nospace 2>/dev/null
+            return
+            ;;
+    esac
+
+    if [[ $cur == -* ]]; then
+        COMPREPLY=($(compgen -W "$options" -- "$cur"))
+        return
+    fi
+
+    # First word that is not an option or an option's value is the command
+    local i has_command=""
+    for ((i = 1; i < cword; i++)); do
+        case ${words[i]} in
+            -d | --dir | --only | -j | --jobs | --report | --notify-email | --config)
+                ((i++))
+                ;;
+            -*) ;;
+            *)
+                has_command=1
+                break
+                ;;
+        esac
+    done
+
+    [[ -z $has_command ]] && COMPREPLY=($(compgen -W "$commands" -- "$cur"))
+} &&
+    complete -F _composer_audit composer-audit
+
+# ex: filetype=sh
