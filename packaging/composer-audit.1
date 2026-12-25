@@ -348,6 +348,14 @@ Scheduled runs.
 .I /usr/share/bash\-completion/completions/composer\-audit
 Bash completion for commands, options and project names
 .RB ( \-\-only ).
+It is loaded by the
+.B bash\-completion
+package. On Ubuntu, root's
+.I ~/.bashrc
+does not enable it; in a root shell run
+.B source /usr/share/bash\-completion/bash_completion
+or uncomment the programmable completion lines in
+.IR /root/.bashrc .
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

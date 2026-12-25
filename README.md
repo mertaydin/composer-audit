@@ -109,6 +109,17 @@ for `--dir`, files for `--config` / `--report`, and project names for `--only`
 after installing. `composer-audit projects --names` prints the plain project
 list it uses.
 
+On Ubuntu, root's `~/.bashrc` does not load `bash-completion`, so Tab does
+nothing in a root shell (`sudo -i`) for any command. Load it for the current
+shell, or uncomment the "programmable completion" lines in `/root/.bashrc` to
+keep it:
+
+```bash
+source /usr/share/bash-completion/bash_completion
+```
+
+composer-audit does not need root; running it as your own user is preferred.
+
 ## Scheduled runs
 
 The package ships a systemd timer template; it is not enabled by default.
