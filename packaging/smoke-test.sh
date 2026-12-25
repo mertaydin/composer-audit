@@ -44,11 +44,23 @@ for P in empty small; do
     fi
 done
 
+# Laravel calendar from a local file (endoflife.date v1 format): no network needed
+cat > "$WORK/calendar.json" <<'JSON'
+{"result": {"releases": [
+  {"name": "13", "eoasFrom": "2027-09-30", "eolFrom": "2028-03-17", "custom": {"supportedPhpVersions": "8.3 - 8.6"}},
+  {"name": "12", "eoasFrom": "2026-08-13", "eolFrom": "2027-02-24", "custom": {"supportedPhpVersions": "8.2 - 8.5"}}
+]}}
+JSON
+
+# Keep the calendar cache out of the real home directory
+export XDG_CACHE_HOME="$WORK/cache"
+
 cat > "$WORK/config.ini" <<INI
 base_dir = $WORK/projects
 favorites = small
 timeout = 120
 jobs = 2
+laravel_calendar_url = file://$WORK/calendar.json
 
 [project_php]
 empty = $(command -v php)
@@ -88,6 +100,24 @@ check report-csv   outdated --report "$WORK/report.csv"
 check run          run                     # no terminal → automatic, no update
 check run-legacy   --only small            # no command + option = run
 check legacy-flag  --fast-audit --favorites
+
+# Laravel calendar: read from the file, cached, and the fallback when the
+# source cannot be reached
+grep -q "local file, updated" "$WORK/laravel.log" || fail "laravel: calendar not read from laravel_calendar_url" "$WORK/laravel.log"
+[[ -s "$WORK/cache/composer-audit/laravel-calendar.json" ]] || fail "laravel: calendar cache not written"
+
+rm -f "$WORK/cache/composer-audit/laravel-calendar.json"
+sed -i "s|^laravel_calendar_url = .*|laravel_calendar_url = https://127.0.0.1:9/unreachable.json|" "$WORK/config.ini"
+check laravel-offline laravel
+grep -q "built-in list" "$WORK/laravel-offline.log" || fail "laravel: no fallback to the built-in list" "$WORK/laravel-offline.log"
+
+# Installed by the package: manual page and systemd units (skipped for a source checkout)
+if [[ "$BIN" == "composer-audit" ]]; then
+    [[ -f /usr/share/man/man1/composer-audit.1.gz ]] || fail "manual page not installed"
+    for U in composer-audit@.service composer-audit@.timer; do
+        [[ -f "/usr/lib/systemd/system/$U" || -f "/lib/systemd/system/$U" ]] || fail "systemd unit not installed: $U"
+    done
+fi
 
 for F in report.md report.json report.csv; do
     [[ -s "$WORK/$F" ]] || fail "report not written: $F"

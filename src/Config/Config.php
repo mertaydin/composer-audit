@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Config;
 
+use ComposerAudit\Laravel\SupportCalendar;
+
 /**
  * Settings (INI). Read in order; each later file overrides the previous one:
  *
@@ -43,11 +45,12 @@ final class Config
         'timeout'         => 90,
         'jobs'            => 4,
         'detail_max'      => 30,
+        'laravel_calendar_url' => SupportCalendar::DEFAULT_URL,
     ];
 
     private const INTS = ['timeout', 'jobs', 'detail_max'];
     private const BOOLS = ['php_switch'];
-    private const STRINGS = ['base_dir', 'php_switch_back'];
+    private const STRINGS = ['base_dir', 'php_switch_back', 'laravel_calendar_url'];
 
     /**
      * @param array<string, mixed> $data
@@ -240,5 +243,11 @@ final class Config
     public function detailMax(): int
     {
         return $this->data['detail_max'];
+    }
+
+    /** Where the Laravel support calendar is downloaded from; empty: never download. */
+    public function laravelCalendarUrl(): string
+    {
+        return $this->data['laravel_calendar_url'];
     }
 }

@@ -28,6 +28,7 @@ final class PhpCommand extends ScanCommand
 {
     private string $installedPhp = '';
     private string $phpPath = '';
+    private ?SupportCalendar $calendar = null;
 
     /** @var array<string, string> PHP path => version */
     private array $versions = [];
@@ -132,7 +133,8 @@ final class PhpCommand extends ScanCommand
             $lText = implode('.', array_slice(explode('.', $meta->laravelVersion), 0, 2));
             $lColor = 'green';
             $major = $meta->laravelMajor();
-            $support = SupportCalendar::status($major);
+            $this->calendar ??= SupportCalendar::load($this->config);
+            $support = $this->calendar->status($major);
 
             if ($support->phpMin !== null && $support->phpMax !== null) {
 

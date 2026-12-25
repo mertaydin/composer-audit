@@ -98,6 +98,32 @@ always require manual confirmation.
 Exit codes: `0` no issues, `1` issues found, `2` some projects could not be
 checked, or a usage error.
 
+Full reference: `man composer-audit`.
+
+## Scheduled runs
+
+The package ships a systemd timer template; it is not enabled by default.
+To scan every day at about 07:00 as user `deploy` and send an e-mail when
+issues are found (using that user's `config.ini` and `mail.conf`):
+
+```bash
+sudo systemctl enable --now composer-audit@deploy.timer
+systemctl list-timers 'composer-audit@*'
+journalctl -u composer-audit@deploy.service        # output of the runs
+```
+
+The default run is `composer-audit audit --notify`. To change it:
+
+```bash
+sudo systemctl edit composer-audit@deploy.service
+# [Service]
+# Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify"
+```
+
+To change the time, `sudo systemctl edit composer-audit@deploy.timer` and set
+`OnCalendar=` (an empty line first, then the new value). Exit code `1`
+(issues found) counts as success for the unit; `2` marks it as failed.
+
 ## Configuration
 
 No configuration file is required: by default, projects are discovered in the
@@ -125,6 +151,15 @@ new-project    = 8.4
 With `php_switch = true`, the system PHP is also switched temporarily
 (`sudo -n update-alternatives`) while `[project_php]` projects are processed;
 off by default.
+
+### Laravel support calendar
+
+`laravel` and `php` need the support dates and PHP range of each Laravel
+version. They are downloaded from the [endoflife.date](https://endoflife.date/laravel)
+API and cached for 7 days in `~/.cache/composer-audit/laravel-calendar.json`.
+If the download fails, the cache or a list built into the package is used, and
+the screen says so. `laravel_calendar_url` changes the source (a `file://` URL
+works for offline machines); an empty value disables downloads.
 
 ## Short flags
 
@@ -176,8 +211,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.1.0_all.deb
-sudo apt install ./dist/composer-audit_0.1.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.2.0_all.deb
+sudo apt install ./dist/composer-audit_0.2.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -190,7 +225,13 @@ Installed files:
 /etc/composer-audit/config.ini           (conffile)
 /usr/share/doc/composer-audit/README.md
 /usr/share/doc/composer-audit/copyright
+/usr/share/man/man1/composer-audit.1.gz
+/usr/lib/systemd/system/composer-audit@.{service,timer}   (not enabled)
 ```
+
+The manual page is [`packaging/composer-audit.1`](packaging/composer-audit.1);
+its `.TH` line carries the version, and `make lint` checks that it matches
+`VERSION`.
 
 ## Publishing (GitHub)
 
@@ -232,7 +273,7 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.2.0 > VERSION
+echo 0.2.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
 git commit -am "Release 0.2.0"
 git tag v0.2.0
 git push && git push --tags
@@ -271,7 +312,9 @@ release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- man page, bash completion, optional cron file
+- bash completion
+- ignore list for known advisories (with an expiry date)
+- Slack / webhook notifications
 
 ## License
 

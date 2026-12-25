@@ -2,3 +2,5 @@ bin                     usr/share/composer-audit/
 src                     usr/share/composer-audit/
 VERSION                 usr/share/composer-audit/
 packaging/config.ini    etc/composer-audit/
+packaging/systemd/composer-audit@.service usr/lib/systemd/system/
+packaging/systemd/composer-audit@.timer   usr/lib/systemd/system/

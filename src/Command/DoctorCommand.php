@@ -9,6 +9,7 @@ use ComposerAudit\Cli\Frame;
 use ComposerAudit\Cli\Output;
 use ComposerAudit\Cli\Text;
 use ComposerAudit\Config\Config;
+use ComposerAudit\Laravel\SupportCalendar;
 use ComposerAudit\Notify\MailConfig;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Process\Process;
@@ -23,6 +24,7 @@ final class DoctorCommand implements Command
     private Frame $frame;
     private int $errors = 0;
     private int $warnings = 0;
+    private bool $firstSection = true;
 
     public function __construct(private string $version)
     {
@@ -41,6 +43,8 @@ final class DoctorCommand implements Command
         $this->checkTools();
         $this->checkPhpSwitch($config);
         $this->checkMail();
+        $this->checkLaravelCalendar($config);
+        $this->checkSchedule();
 
         $this->frame->middle();
 
@@ -255,11 +259,77 @@ final class DoctorCommand implements Command
             : $this->warn('sendmail', 'not found and SMTP_URL is not set; e-mail cannot be sent');
     }
 
+    private function checkLaravelCalendar(Config $config): void
+    {
+        $this->section('Laravel support calendar (laravel, php)');
+
+        $url = $config->laravelCalendarUrl();
+        $cache = SupportCalendar::readCache();
+        $builtin = 'built-in list from ' . SupportCalendar::date(SupportCalendar::BUILTIN_CHECKED);
+
+        $url !== ''
+            ? $this->info('Source', $url)
+            : $this->info('Source', "downloads disabled (laravel_calendar_url is empty); cache or {$builtin}");
+
+        if ($cache === null) {
+            $this->info('Cache', $url !== ''
+                ? "not downloaded yet; the first laravel/php run downloads it ({$builtin} until then)"
+                : "none; using the {$builtin}");
+            return;
+        }
+
+        $age = intdiv(time() - $cache['fetched_at'], 86400);
+        $text = 'updated ' . SupportCalendar::date(date('Y-m-d', $cache['fetched_at'])) . " ({$age} days ago), "
+            . count($cache['releases']) . ' versions';
+
+        if ($url !== '' && time() - $cache['fetched_at'] >= SupportCalendar::CACHE_TTL) {
+            $text .= '; refreshed on the next laravel/php run';
+        }
+
+        $this->ok('Cache', $text);
+    }
+
+    private function checkSchedule(): void
+    {
+        $this->section('Scheduled runs (systemd timer)');
+
+        $unit = null;
+
+        foreach (['/usr/lib/systemd/system', '/lib/systemd/system'] as $dir) {
+            if (is_file("{$dir}/composer-audit@.timer")) {
+                $unit = "{$dir}/composer-audit@.timer";
+                break;
+            }
+        }
+
+        if ($unit === null) {
+            $this->info('Timer', 'unit not installed (not running from the package)');
+            return;
+        }
+
+        $enabled = glob('/etc/systemd/system/timers.target.wants/composer-audit@*.timer') ?: [];
+
+        if ($enabled === []) {
+            $user = getenv('USER') ?: 'USER';
+            $this->info('Timer', "not enabled; daily run: sudo systemctl enable --now composer-audit@{$user}.timer");
+            return;
+        }
+
+        foreach ($enabled as $link) {
+            $this->ok('Timer', basename($link) . ' enabled (systemctl list-timers \'composer-audit@*\')');
+        }
+    }
+
     // ------------------------------------------------------------
 
     private function section(string $title): void
     {
-        $this->frame->thin();
+        // The header already ends with a separator line
+        if (!$this->firstSection) {
+            $this->frame->thin();
+        }
+
+        $this->firstSection = false;
         $this->frame->line("» {$title}", 'white');
     }
 

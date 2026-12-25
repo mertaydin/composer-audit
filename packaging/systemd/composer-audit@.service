@@ -1,0 +1,30 @@
+# Scheduled composer-audit run as user %i (started by composer-audit@.timer).
+#
+#   sudo systemctl enable --now composer-audit@USER.timer
+#
+# The run uses that user's settings (~/.config/composer-audit/config.ini and
+# mail.conf). To change what runs, override COMPOSER_AUDIT_ARGS:
+#
+#   sudo systemctl edit composer-audit@USER.service
+#     [Service]
+#     Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify"
+#
+# See composer-audit(1), section SCHEDULED RUNS.
+
+[Unit]
+Description=composer-audit scheduled scan for user %i
+Documentation=man:composer-audit(1)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+WorkingDirectory=~
+Environment="COMPOSER_AUDIT_ARGS=audit --notify"
+# Unbraced $VAR: systemd splits the value into separate arguments (no shell)
+ExecStart=/usr/bin/composer-audit --no-color $COMPOSER_AUDIT_ARGS
+# 1 = issues found (reported by e-mail), not a failure of the unit
+SuccessExitStatus=1
+Nice=10
+IOSchedulingClass=idle

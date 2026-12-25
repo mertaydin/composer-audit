@@ -15,6 +15,8 @@ lint:
 	@find src -name '*.php' -print0 | xargs -0 -n1 $(PHP) -l >/dev/null && \
 	$(PHP) -l bin/composer-audit >/dev/null && \
 	$(PHP) -r 'exit(parse_ini_file("packaging/config.ini", true, INI_SCANNER_RAW) === false ? 1 : 0);' && \
+	grep -q "\"composer\\\\-audit $$(tr -d '[:space:]' < VERSION)\"" packaging/composer-audit.1 || \
+	  { echo "packaging/composer-audit.1: .TH version does not match VERSION" >&2; exit 1; } && \
 	echo "✓ syntax OK"
 
 run:

@@ -51,7 +51,9 @@ install -d -m 755 \
     "$APP" \
     "$TREE/usr/bin" \
     "$TREE/etc/$PKG" \
-    "$TREE/usr/share/doc/$PKG"
+    "$TREE/usr/share/doc/$PKG" \
+    "$TREE/usr/share/man/man1" \
+    "$TREE/usr/lib/systemd/system"
 
 cp -R "$ROOT/bin" "$ROOT/src" "$APP/"
 install -m 644 "$ROOT/VERSION" "$APP/VERSION"
@@ -67,6 +69,14 @@ install -m 644 "$ROOT/packaging/config.ini" "$TREE/etc/$PKG/config.ini"
 install -m 644 "$ROOT/README.md" "$TREE/usr/share/doc/$PKG/README.md"
 install -m 644 "$ROOT/debian/copyright" "$TREE/usr/share/doc/$PKG/copyright"
 
+# Manual page (compressed, as Debian policy requires)
+gzip -9n < "$ROOT/packaging/$PKG.1" > "$TREE/usr/share/man/man1/$PKG.1.gz"
+chmod 644 "$TREE/usr/share/man/man1/$PKG.1.gz"
+
+# systemd timer template (not enabled; see composer-audit(1), SCHEDULED RUNS)
+install -m 644 "$ROOT/packaging/systemd/$PKG@.service" "$ROOT/packaging/systemd/$PKG@.timer" \
+    "$TREE/usr/lib/systemd/system/"
+
 # ---------------- DEBIAN/ ----------------
 
 SIZE="$(du -sk --exclude=DEBIAN "$TREE" | cut -f1)"
@@ -80,6 +90,19 @@ sed -e "s|@VERSION@|$VERSION|" \
 echo "/etc/$PKG/config.ini" > "$TREE/DEBIAN/conffiles"
 
 chmod 644 "$TREE/DEBIAN/control" "$TREE/DEBIAN/conffiles"
+
+# Make systemd see new or changed unit files (no unit is enabled or started)
+for SCRIPT in postinst postrm; do
+    cat > "$TREE/DEBIAN/$SCRIPT" <<'SH'
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload >/dev/null 2>&1 || true
+fi
+exit 0
+SH
+    chmod 755 "$TREE/DEBIAN/$SCRIPT"
+done
 
 # ---------------- build ----------------
 

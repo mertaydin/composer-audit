@@ -41,6 +41,7 @@ final class LaravelCommand implements Command
 
         $f = new Frame($out);
         $total = $list->count();
+        $calendar = SupportCalendar::load($config);
 
         $report->mode = 'Laravel versions and support status';
         $report->filter = ScanHeader::filter($args);
@@ -79,14 +80,14 @@ final class LaravelCommand implements Command
                 $major = $meta->laravelMajor();
                 $key = $major === null ? '?' : (string) $major;
                 $majors[$key] = ($majors[$key] ?? 0) + 1;
-                $status = SupportCalendar::status($major);
+                $status = $calendar->status($major);
 
             } elseif ($meta->laravelConstraint !== '') {
 
                 $color = 'yellow';
                 $versionText = '? (no lock)';
                 $majors['?'] = ($majors['?'] ?? 0) + 1;
-                $status = SupportCalendar::status(null);
+                $status = $calendar->status(null);
 
             } else {
 
@@ -149,13 +150,19 @@ final class LaravelCommand implements Command
         }
 
         $f->thin();
-        $f->line('Official schedule (' . SupportCalendar::SOURCE . ', checked: ' . SupportCalendar::CHECKED . ')', 'gray');
+        $f->line('Support schedule (' . $calendar->describe() . ')', 'gray');
 
-        foreach (SupportCalendar::RELEASES as $major => [$phpMin, $phpMax, $bugfix, $security, $display]) {
+        if ($calendar->warning !== null) {
+            $f->line('  ! ' . $calendar->warning, 'yellow');
+        }
+
+        foreach ($calendar->latest(5) as $major => [$phpMin, $phpMax, $bugfix, $security]) {
+            $php = $phpMin !== null ? "PHP {$phpMin}-{$phpMax}" : 'PHP ?';
             $f->line(
                 '  Laravel ' . Text::pad((string) $major, 3)
-                . " PHP {$phpMin}-{$phpMax}   bugs: " . SupportCalendar::date($bugfix)
-                . '   security: ' . ($display !== '' ? $display : SupportCalendar::date($security)),
+                . ' ' . Text::pad($php, 12)
+                . '  bugs: ' . SupportCalendar::date($bugfix)
+                . '   security: ' . SupportCalendar::date($security),
                 'gray',
             );
         }

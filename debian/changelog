@@ -1,3 +1,17 @@
+composer-audit (0.2.0) unstable; urgency=medium
+
+  * laravel, php: download the Laravel support calendar from endoflife.date
+    (cached for 7 days; falls back to the cache or a built-in list).
+    New setting laravel_calendar_url. The built-in list is updated:
+    Laravel 13 supports PHP 8.3-8.6, security fixes until 2028-03-17.
+  * Scheduled runs: systemd timer template composer-audit@USER.timer,
+    not enabled by default.
+  * Manual page composer-audit(1).
+  * doctor: Laravel calendar and scheduled run sections; no empty
+    section under the header.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Fri, 25 Dec 2026 12:38:21 +0300
+
 composer-audit (0.1.1) unstable; urgency=medium
 
   * Release workflow: refuse to publish without the DEB_MAINTAINER

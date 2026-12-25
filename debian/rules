@@ -16,3 +16,8 @@ override_dh_auto_install:
 override_dh_fixperms:
 	dh_fixperms
 	chmod 0755 debian/composer-audit/usr/share/composer-audit/bin/composer-audit
+
+# The timer is a template (composer-audit@USER.timer): nothing to enable or
+# start at install time; debhelper only adds the daemon-reload.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start

@@ -1,0 +1,405 @@
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.2.0" "User Commands"
+.SH NAME
+composer\-audit \- composer audit and update checks across many PHP projects
+.SH SYNOPSIS
+.B composer\-audit
+.I command
+.RI [ options ]
+.br
+.B composer\-audit
+.RB [ \-\-help | \-\-version ]
+.SH DESCRIPTION
+.B composer\-audit
+finds every PHP project in a directory (each subdirectory that contains a
+.IR composer.json )
+and runs checks on all of them in parallel:
+.BR "composer audit" ,
+.BR "npm audit" ,
+update checks, outdated packages, Laravel support status and PHP
+compatibility.
+Results are shown as a table or as tiles, can be saved as a Markdown, CSV or
+JSON report, and can be sent by e\-mail.
+.PP
+Only the
+.B run
+command changes files (after asking); every other command only reads.
+.SH COMMANDS
+.TP
+.B audit
+.B composer audit
+(and
+.B npm audit
+where a
+.I package\-lock.json
+exists) plus an update check. Vulnerabilities are listed with their severity.
+.TP
+.B update\-check
+Which packages
+.B composer update
+would change, using a dry run. Does not modify files.
+.TP
+.B outdated
+Outdated direct dependencies, grouped as major, minor and patch updates;
+abandoned packages are marked.
+.TP
+.B laravel
+Laravel version of each project and its support status: actively supported,
+security fixes only, or end of life. See
+.BR "LARAVEL SUPPORT CALENDAR" .
+.TP
+.B php
+PHP constraint of each project, the PHP in use, and platform compatibility
+.RB ( "composer check\-platform\-reqs" ).
+For Laravel projects, also whether the PHP in use is within the range that
+Laravel version supports.
+.TP
+.B run
+Interactive mode: for each project, audit, then offer an update; after a
+successful update, offer to commit
+.I composer.json
+and
+.I composer.lock
+and to push.
+This is also the command when only options are given (for compatibility with
+the original shell script).
+.TP
+.B test\-email
+Send a test e\-mail using the e\-mail settings.
+.TP
+.B projects
+List the projects found.
+.TP
+.B doctor
+Check the installation and settings: PHP, composer, other tools,
+configuration, per\-project PHP, e\-mail, the Laravel calendar cache and
+scheduled runs. Changes nothing.
+.TP
+.B version
+Show the version.
+.PP
+The legacy flags
+.BR \-\-fast\-audit ,
+.BR \-\-fast\-update ,
+.BR \-\-outdated ,
+.BR \-\-laravel\-version ,
+.B \-\-php\-version
+and
+.B \-\-test\-email
+are accepted in place of the corresponding command.
+.SH OPTIONS
+.TP
+.BI \-d " DIR" "\fR, \fP\-\-dir " DIR
+Directory containing the projects. Overrides the
+.B base_dir
+setting; without either, the current directory is used.
+.TP
+.BI \-\-only " NAME\fR[,\fINAME\fR...]"
+Only these projects. Names match case\-insensitively; may be repeated.
+.TP
+.B \-\-favorites
+Only the projects listed in the
+.B favorites
+setting. Cannot be combined with
+.BR \-\-only .
+.TP
+.BI \-j " N" "\fR, \fP\-\-jobs " N
+Number of projects scanned in parallel (default: the
+.B jobs
+setting, 4).
+.TP
+.B \-\-square
+Show results as side\-by\-side tiles
+.RB ( audit ,
+.BR update\-check ,
+.B outdated
+only).
+.TP
+.BI \-\-report " FILE"
+Save a report. The format follows the extension:
+.IR .md ,
+.I .csv
+or
+.IR .json .
+.B {date}
+in the name is replaced with today's date (YYYY\-MM\-DD); a relative path is
+relative to the current directory.
+.TP
+.B \-\-notify
+Send an e\-mail to
+.B NOTIFY_EMAIL
+if issues are found.
+.TP
+.BI \-\-notify\-email " ADDR"
+Send the e\-mail to these address(es) instead.
+.TP
+.B \-\-notify\-always
+Send an e\-mail even if no issues are found.
+.TP
+.B \-\-no\-npm
+Skip
+.BR "npm audit" .
+.TP
+.BR \-y ", " \-\-yes
+Answer \(lqY\(rq to the questions of
+.BR run ,
+except commit and push.
+.TP
+.BR \-q ", " \-\-quiet
+No output and no questions.
+.TP
+.BI \-\-config " FILE"
+Read only this configuration file.
+.TP
+.B \-\-no\-color
+Disable colors.
+.TP
+.BR \-h ", " \-\-help
+Show a short help text.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH CONFIGURATION
+Settings are read from
+.I /etc/composer\-audit/config.ini
+and then from
+.IR ~/.config/composer\-audit/config.ini ;
+keys in the second file override the first.
+With
+.B \-\-config
+only the given file is read.
+Run
+.B composer\-audit doctor
+to see which files were loaded.
+.TP
+.B base_dir
+Directory containing the projects; empty means the current directory.
+.B ~
+is expanded.
+.TP
+.B favorites
+Comma\-separated project names, listed first and marked with \(**.
+.TP
+.BR timeout " (90)"
+Timeout of each external command, in seconds.
+.TP
+.BR jobs " (4)"
+Number of parallel scans.
+.TP
+.BR detail_max " (30)"
+Approximate number of detail lines shown per project.
+.TP
+.BR php_switch " (false)"
+When true, the system PHP is switched with
+.B update\-alternatives
+(through passwordless
+.BR "sudo \-n" )
+while projects listed in
+.B [project_php]
+are processed, and switched back afterwards.
+.TP
+.B php_switch_back
+PHP binary to switch back to if the previous one cannot be detected; empty
+means no switch is made in that case.
+.TP
+.B laravel_calendar_url
+Where the Laravel support calendar is downloaded from (default: the
+endoflife.date API). A
+.B file://
+URL or a path is also accepted. Empty disables downloads.
+.TP
+.B [project_php]
+Section of
+.IB project " = " version
+lines for projects that need a different PHP, e.g.
+.BR "legacy\-app = 8.1"
+.RI ( /usr/bin/php8.1 )
+or a full path to a PHP binary.
+.SH E\-MAIL
+E\-mail settings are kept in
+.IR ~/.config/composer\-audit/mail.conf ,
+which should be readable only by its owner
+.RB ( "chmod 600" ).
+It contains
+.IB KEY = value
+lines:
+.TP
+.B NOTIFY_EMAIL
+Recipient(s) of
+.BR \-\-notify .
+.TP
+.B MAIL_FROM
+Sender, e.g.
+.BR "Composer Audit <audit@example.com>" .
+.TP
+.B SMTP_URL
+SMTP server, e.g.
+.B smtps://smtp.example.com:465
+or
+.BR smtp://smtp.example.com:587 .
+Mail is sent with
+.BR curl (1).
+Without
+.B SMTP_URL
+the system
+.BR sendmail (8)
+is used.
+.TP
+.BR SMTP_USER ", " SMTP_PASS
+SMTP credentials. They are passed to curl on standard input, not on the
+command line.
+.TP
+.B SMTP_STARTTLS
+For
+.B smtp://
+URLs, STARTTLS is required unless this is
+.BR 0 .
+.SH LARAVEL SUPPORT CALENDAR
+The
+.B laravel
+and
+.B php
+commands need the end dates of bug fixes and security fixes and the
+supported PHP range of each Laravel version.
+This calendar is downloaded from
+.B laravel_calendar_url
+and cached for seven days in
+.IR ~/.cache/composer\-audit/laravel\-calendar.json .
+If the download fails, an older cache is used; without a cache, a list built
+into the package is used and a warning is shown.
+Versions older than the oldest version in the calendar are reported as end
+of life.
+.SH SCHEDULED RUNS
+The package installs a systemd timer template that is not enabled by
+default.
+To run
+.B composer\-audit audit \-\-notify
+every day at about 07:00 as user
+.IR deploy ,
+with that user's settings and e\-mail configuration:
+.PP
+.RS
+.nf
+sudo systemctl enable \-\-now composer\-audit@deploy.timer
+systemctl list\-timers 'composer\-audit@*'
+journalctl \-u composer\-audit@deploy.service
+.fi
+.RE
+.PP
+The run exits with status 1 when it finds issues; the unit treats that as
+success, since the e\-mail is the alert.
+A status of 2 (could not check, for example no recipient for
+.BR \-\-notify )
+marks the unit as failed.
+.PP
+To change what runs, override
+.BR COMPOSER_AUDIT_ARGS :
+.PP
+.RS
+.nf
+sudo systemctl edit composer\-audit@deploy.service
+
+[Service]
+Environment="COMPOSER_AUDIT_ARGS=audit \-\-favorites \-\-notify"
+.fi
+.RE
+.PP
+To change the time, override
+.B OnCalendar
+(the empty line clears the default):
+.PP
+.RS
+.nf
+sudo systemctl edit composer\-audit@deploy.timer
+
+[Timer]
+OnCalendar=
+OnCalendar=Mon *\-*\-* 08:00:00
+.fi
+.RE
+.PP
+To stop:
+.BR "sudo systemctl disable \-\-now composer\-audit@deploy.timer" .
+.SH FILES
+.TP
+.I /etc/composer\-audit/config.ini
+System settings (a conffile: local changes are kept on upgrade).
+.TP
+.I ~/.config/composer\-audit/config.ini
+Per\-user settings.
+.TP
+.I ~/.config/composer\-audit/mail.conf
+E\-mail settings.
+.TP
+.I ~/.cache/composer\-audit/laravel\-calendar.json
+Cached Laravel support calendar.
+.TP
+.I /usr/lib/systemd/system/composer\-audit@.service
+.TQ
+.I /usr/lib/systemd/system/composer\-audit@.timer
+Scheduled runs.
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Used instead of
+.I ~/.config
+when set.
+.TP
+.B XDG_CACHE_HOME
+Used instead of
+.I ~/.cache
+when set.
+.TP
+.B NO_COLOR
+Disables colors when set.
+.TP
+.B FORCE_COLOR
+Enables colors even when the output is not a terminal.
+.SH EXIT STATUS
+.TP
+.B 0
+No issues found.
+.TP
+.B 1
+Issues found (vulnerabilities, outdated packages, end\-of\-life Laravel,
+incompatible PHP, ...).
+.TP
+.B 2
+Some projects could not be checked, or a usage or configuration error.
+.SH EXAMPLES
+Check the installation:
+.PP
+.RS
+.B composer\-audit doctor
+.RE
+.PP
+Audit every project under
+.I ~/projects
+and show tiles:
+.PP
+.RS
+.B composer\-audit audit \-d ~/projects \-\-square
+.RE
+.PP
+Audit the favorites, save a JSON report and send an e\-mail if issues are
+found:
+.PP
+.RS
+.B composer\-audit audit \-\-favorites \-\-report audit\-{date}.json \-\-notify
+.RE
+.PP
+Interactive updates for two projects:
+.PP
+.RS
+.B composer\-audit run \-\-only shop,blog
+.RE
+.SH SEE ALSO
+.BR composer (1),
+.BR npm (1),
+.BR systemd.timer (5),
+.BR systemctl (1)
+.PP
+https://github.com/mertaydin/composer\-audit
+.SH BUGS
+Report bugs at https://github.com/mertaydin/composer\-audit/issues
+.SH AUTHOR
+Mert Ayd\[u0131]n and contributors.

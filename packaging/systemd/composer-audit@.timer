@@ -1,0 +1,22 @@
+# Daily composer-audit run as user %i. Not enabled by default:
+#
+#   sudo systemctl enable --now composer-audit@USER.timer
+#   systemctl list-timers 'composer-audit@*'
+#
+# Different time:  sudo systemctl edit composer-audit@USER.timer
+#   [Timer]
+#   OnCalendar=
+#   OnCalendar=Mon *-*-* 08:00:00
+
+[Unit]
+Description=Daily composer-audit scan for user %i
+Documentation=man:composer-audit(1)
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+RandomizedDelaySec=30min
+# Run after boot if the machine was off at the scheduled time
+Persistent=true
+
+[Install]
+WantedBy=timers.target
