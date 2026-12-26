@@ -9,10 +9,13 @@ namespace ComposerAudit\Report;
  *
  *   ${XDG_STATE_HOME:-~/.local/state}/composer-audit/audit.log
  *
- *   2026-12-27 09:00:14  audit  scope=favorites  projects=6 vulnerable=2 updatable=1 unchecked=0  vuln=shop:3,api:1  updates=web:2  failed=
+ *   2026-12-27 09:00:14  audit  scope=favorites  projects=6 vulnerable=2 updatable=1 unchecked=0  vuln=shop:3,api:1  updates=web:2  failed=  kinds=web:1.1.0.0  blocked=shop
  *
  * vuln: counted advisories per project, updates: packages to update per
- * project, failed: projects with a check that could not run.
+ * project, failed: projects with a check that could not run, kinds: the
+ * updates as patch.minor.major.other, blocked: projects whose update check
+ * composer refused because of security advisories. kinds and blocked were
+ * added in 0.6.0; older lines simply lack them.
  *
  * Fields are "key=value", separated by two spaces; project names are
  * URL-encoded so they cannot break the format. Over 1 MB the file is moved to
@@ -47,8 +50,11 @@ final class RunLog
      * @param array<string, int> $vulnerable project => counted advisories
      * @param array<string, int> $updates project => packages to update
      * @param list<string> $unchecked projects with a failed check
+     * @param array<string, array<string, int>> $kinds project => [patch, minor, major, other => count]
+     * @param list<string> $blocked projects whose update check was blocked by advisories
      */
-    public function append(string $scope, int $projects, array $vulnerable, array $updates, array $unchecked): bool
+    public function append(string $scope, int $projects, array $vulnerable, array $updates, array $unchecked,
+                           array $kinds = [], array $blocked = []): bool
     {
         $list = static fn (array $items): string => implode(',', array_map(
             static fn ($k, $v) => rawurlencode((string) $k) . ':' . $v,
@@ -65,6 +71,14 @@ final class RunLog
             'vuln=' . $list($vulnerable),
             'updates=' . $list($updates),
             'failed=' . implode(',', array_map('rawurlencode', $unchecked)),
+            'kinds=' . implode(',', array_map(
+                static fn ($k, $v) => rawurlencode((string) $k) . ':' . implode('.', [
+                    $v['patch'] ?? 0, $v['minor'] ?? 0, $v['major'] ?? 0, $v['other'] ?? 0,
+                ]),
+                array_keys($kinds),
+                $kinds,
+            )),
+            'blocked=' . implode(',', array_map('rawurlencode', $blocked)),
         ]) . "\n";
 
         $dir = dirname($this->file);
@@ -83,7 +97,7 @@ final class RunLog
     /**
      * The last $count runs, newest last.
      *
-     * @return list<array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>}>
+     * @return list<array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}>
      */
     public function last(int $count = 1): array
     {
@@ -122,7 +136,7 @@ final class RunLog
         return $runs;
     }
 
-    /** @return array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>}|null */
+    /** @return array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}|null */
     private static function parse(string $line): ?array
     {
         if (!preg_match('/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  audit  (.*)$/', $line, $m)) {
@@ -147,13 +161,28 @@ final class RunLog
             return $out;
         };
 
+        $names = static fn (string $raw): array
+            => array_map('rawurldecode', array_values(array_filter(explode(',', $raw), 'strlen')));
+
+        $kinds = static function (string $raw): array {
+            $out = [];
+            foreach (array_filter(explode(',', $raw), 'strlen') as $item) {
+                [$name, $n] = array_pad(explode(':', $item, 2), 2, '');
+                $c = array_map('intval', array_pad(explode('.', $n), 4, '0'));
+                $out[rawurldecode($name)] = ['patch' => $c[0], 'minor' => $c[1], 'major' => $c[2], 'other' => $c[3]];
+            }
+            return $out;
+        };
+
         return [
             'time'       => $m[1],
             'scope'      => rawurldecode($fields['scope'] ?? ''),
             'projects'   => (int) ($fields['projects'] ?? 0),
             'vulnerable' => $map($fields['vuln'] ?? ''),
             'updates'    => $map($fields['updates'] ?? ''),
-            'unchecked'  => array_map('rawurldecode', array_values(array_filter(explode(',', $fields['failed'] ?? ''), 'strlen'))),
+            'unchecked'  => $names($fields['failed'] ?? ''),
+            'kinds'      => $kinds($fields['kinds'] ?? ''),
+            'blocked'    => $names($fields['blocked'] ?? ''),
         ];
     }
 }

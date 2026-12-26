@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.5.1" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.6.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -37,6 +37,39 @@ exists) plus an update check. Vulnerabilities are listed with their severity.
 Which packages
 .B composer update
 would change, using a dry run. Does not modify files.
+Updates are counted as patch, minor and major (below 1.0 a change of the
+second number counts as major); major updates are listed separately, as they
+may contain breaking changes. When composer 2.9 or later refuses to resolve
+because every version a constraint allows has a security advisory, the
+project is reported as
+.I blocked
+with the package and its constraint (not as an error); see
+.BR fix .
+.TP
+.B fix
+For every composer advisory (after the ignore list and the severity
+threshold), how to get rid of it: a
+.B composer update
+that reaches a fixed version (checked with a dry run), raising the constraint
+in
+.I composer.json
+to the first fixed release
+.RB ( "composer require PKG:^X.Y.Z" ),
+the package that holds an indirect dependency back, or that no fixed release
+exists yet. Without
+.B \-\-yes
+only the plan is shown; in a terminal, each project is asked about.
+.B \-\-yes
+applies updates and constraint changes within the same major version, runs
+.B composer audit
+again and, if
+.I composer.json
+defines a
+.B test
+script, runs it. Changes to a new major version are never applied
+automatically. npm advisories are not handled (use
+.BR "npm audit fix" ).
+Exits with 1 while advisories remain.
 .TP
 .B outdated
 Outdated direct dependencies, grouped as major, minor and patch updates;
@@ -76,11 +109,26 @@ Check the installation and settings: PHP, composer, other tools,
 configuration, per\-project PHP, e\-mail, the Laravel calendar cache and
 scheduled runs. Changes nothing.
 .TP
+.B init
+First\-time setup, asked step by step in a terminal: the projects folder,
+favorites (both saved to
+.IR ~/.config/composer\-audit/config.ini ),
+the e\-mail address for new advisories
+.RI ( mail.conf ,
+permissions 600), the systemd timer for the current user with
+.B audit \-\-favorites [\-\-notify\-new]
+(using
+.B sudo
+when not root), and the shell hook in
+.IR ~/.bashrc .
+Every step shows what it changes and asks first.
+.TP
 .B status
 Show the result of the last
 .B audit
 run from the run log, without scanning: projects with vulnerabilities,
-with updates and those that could not be checked. With
+with updates (major ones marked), whose update check was blocked by security
+advisories, and those that could not be checked. With
 .BR \-\-brief ,
 a few lines (used by the shell hook); with
 .BR \-\-history ,
@@ -167,7 +215,8 @@ a short summary.
 the last 20 runs.
 .TP
 .BI \-\-min\-severity " LEVEL"
-.BR audit :
+.BR audit ,
+.BR fix :
 count only advisories of this severity or higher:
 .BR low ,
 .BR moderate " (or " medium ),
@@ -189,7 +238,9 @@ print only the project names, one per line.
 .BR \-y ", " \-\-yes
 Answer \(lqY\(rq to the questions of
 .BR run ,
-except commit and push.
+except commit and push. With
+.BR fix ,
+apply the changes.
 .TP
 .BR \-q ", " \-\-quiet
 No output and no questions.
@@ -533,6 +584,20 @@ incompatible PHP, ...).
 .B 2
 Some projects could not be checked, or a usage or configuration error.
 .SH EXAMPLES
+First\-time setup (folder, favorites, e\-mail, timer, shell hook):
+.PP
+.RS
+.B composer\-audit init
+.RE
+.PP
+See how to fix the advisories of the favorites, then apply what is safe:
+.PP
+.RS
+.B composer\-audit fix \-\-favorites
+.br
+.B composer\-audit fix \-\-favorites \-\-yes
+.RE
+.PP
 Check the installation:
 .PP
 .RS

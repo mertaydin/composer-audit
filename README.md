@@ -60,12 +60,16 @@ page and install it with `sudo apt install ./FILE.deb`.
 ```bash
 cd ~/Code && composer-audit audit       # projects in the current directory
 composer-audit audit --dir ~/Code      # or pass the directory
+composer-audit init                    # first-time setup: folder, favorites, e-mail, timer, hook
 composer-audit doctor                  # check installation and configuration
 composer-audit projects --favorites    # list discovered projects
 composer-audit audit --square          # composer + npm audit + updates, tile view
 composer-audit --fast-update --only api,web   # short flags work too
 composer-audit laravel                 # Laravel version and support status
 composer-audit php                     # PHP constraint and platform compatibility
+composer-audit update-check            # updates as patch / minor / major
+composer-audit fix --favorites         # how to fix each advisory (plan only)
+composer-audit fix --only api --yes    # apply updates within the same major version
 composer-audit run                     # interactive: audit → update → commit → push
 composer-audit --yes --only api        # no command + options = run
 composer-audit help
@@ -120,6 +124,45 @@ by `--notify-new`.
 
 Full reference: `man composer-audit`.
 
+### Fixing advisories (fix)
+
+`composer-audit fix` looks at every composer advisory (after `[ignore]` and
+`min_severity`) and says how to get rid of it:
+
+```
+guzzlehttp/psr7 2.4.0  (6 advisories, moderate)
+   ✓ fixed by update → 2.13.9
+guzzlehttp/psr7 1.8.2  (7 advisories, moderate)
+   ↑ raise the constraint → ^2.13.4
+     (composer.json allows ^1.8; every allowed version is affected)
+     ⚠ new major version: read the upgrade notes; not applied by --yes
+```
+
+- **update:** `composer update PKG --with-all-dependencies` reaches a version
+  outside every affected range (checked with a dry run).
+- **raise the constraint:** no fixed version fits `composer.json`; the first
+  fixed release is suggested as `composer require PKG:^X.Y.Z`.
+- **held back:** an indirect dependency that another package keeps on an
+  affected version (named from `composer depends`).
+- **no fixed release yet:** consider an `[ignore]` entry with a date.
+
+Without `--yes` nothing is changed (in a terminal it asks per project).
+`--yes` applies updates and constraint changes **within the same major
+version**, runs `composer audit` again and the project's `test` script if
+`composer.json` has one. Major version changes are always left to you.
+npm advisories are not handled; use `npm audit fix`.
+
+### Updates: patch, minor, major and "blocked"
+
+`update-check` and `audit` split updates into patch, minor and major (below
+1.0 a change of the second number counts as major). Major updates are listed
+in a separate box: they may contain breaking changes.
+
+Composer 2.9+ refuses to install versions with security advisories. When
+every version a constraint allows is affected, `composer update` cannot
+resolve at all; such projects are shown as **blocked** with the package and
+its constraint, instead of a generic error, and `fix` shows the way out.
+
 ### Tab completion
 
 The package ships a bash completion script: commands, options, directories
@@ -139,6 +182,18 @@ source /usr/share/bash-completion/bash_completion
 ```
 
 composer-audit does not need root; running it as your own user is preferred.
+
+## First-time setup
+
+```bash
+composer-audit init
+```
+
+asks step by step and shows each change before making it: the projects folder
+and favorites (`~/.config/composer-audit/config.ini`), the e-mail address for
+new advisories (`mail.conf`, permissions 600), the systemd timer for the
+current user (with `sudo` when not root) and the shell hook in `~/.bashrc`.
+The sections below describe the same steps done by hand.
 
 ## Scheduled runs
 
@@ -273,7 +328,8 @@ src/Process/                external command execution (timeout, SIGTERM → SIG
 src/Command/                commands; ScanCommand is the shared flow of scan commands,
                             InteractiveCommand is the interactive mode (run)
 src/Audit/                  composer / npm / dry-run / outdated output parsers,
-                            AdvisoryFilter ([ignore], min_severity), AuditState (--notify-new)
+                            AdvisoryFilter ([ignore], min_severity), AuditState (--notify-new),
+                            Version (semver kinds, affected ranges), BlockedUpdate (composer 2.9+)
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
 src/Php/                    system PHP switching via update-alternatives
 src/Laravel/                Laravel release schedule and support status
@@ -299,8 +355,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.5.1_all.deb
-sudo apt install ./dist/composer-audit_0.5.1_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.6.0_all.deb
+sudo apt install ./dist/composer-audit_0.6.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -362,9 +418,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.5.1 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.5.1"
-git tag v0.5.1
+echo 0.6.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.6.0"
+git tag v0.6.0
 git push && git push --tags
 ```
 
@@ -388,21 +444,24 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.5.1 "Description of changes"      # new changelog entry
+dch -v 0.6.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.5.1~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.6.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- ignore list for known advisories (with an expiry date)
 - Slack / webhook notifications
+- HTML report
+- weekly summary e-mail
+- more ecosystems (pip-audit, govulncheck, container images)
+- Laravel / PHP end-of-support warnings in the terminal summary
 
 ## License
 

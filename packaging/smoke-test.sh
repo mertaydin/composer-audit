@@ -187,6 +187,26 @@ if (cd "$WORK/vuln/psr7" && COMPOSER_NO_SECURITY_BLOCKING=1 composer update --no
     (( $(mails) == 1 )) || fail "--notify-new: first run sent $(mails) e-mails, expected 1" "$WORK/vuln-notify-first.log"
     vuln vuln-notify-again 1 --notify-new --notify-email test@example.invalid
     (( $(mails) == 1 )) || fail "--notify-new: e-mail sent again for known vulnerabilities" "$WORK/vuln-notify-again.log"
+
+    # fix: plan only (nothing may change), the pinned version needs a new constraint
+    cp "$WORK/vuln/psr7/composer.json" "$WORK/psr7-before.json"
+    code=0
+    XDG_STATE_HOME="$WORK/state" "$BIN" --config "$WORK/vuln.ini" --no-color fix < /dev/null > "$WORK/fix-plan.log" 2>&1 || code=$?
+    [[ $code -eq 1 ]] && grep -q "raise the constraint" "$WORK/fix-plan.log" \
+        || fail "fix: expected a plan to raise the constraint (exit 1), got exit $code" "$WORK/fix-plan.log"
+    cmp -s "$WORK/psr7-before.json" "$WORK/vuln/psr7/composer.json" \
+        || fail "fix without --yes changed composer.json" "$WORK/fix-plan.log"
+    echo "✓ fix: plan only, exit code $code"
+
+    # Composer 2.9+: the update check of the pinned version is blocked, and
+    # reported as such (not as an error)
+    if composer --version 2>/dev/null | grep -Eq 'version 2\.(9|[1-9][0-9])\.|version [3-9]\.'; then
+        code=0
+        "$BIN" --config "$WORK/vuln.ini" --no-color update-check > "$WORK/blocked.log" 2>&1 || code=$?
+        [[ $code -eq 1 ]] && grep -q "UPDATE BLOCKED BY SECURITY ADVISORIES" "$WORK/blocked.log" \
+            || fail "update-check: blocked update not recognised (exit $code)" "$WORK/blocked.log"
+        echo "✓ update-check: blocked by advisories"
+    fi
 else
     fail "composer update (vulnerable sample project)" "$WORK/setup-vuln.log"
 fi
@@ -204,6 +224,10 @@ printf 'base_dir = %s\nfavorites =\n' "$WORK" > "$WORK/nofav.ini"
 check status-history status --history
 "$BIN" shell-hook > "$WORK/hook.sh" 2>&1 && bash -n "$WORK/hook.sh" \
     || fail "shell-hook: not valid bash" "$WORK/hook.sh"
+
+# init asks questions: without a terminal it must refuse
+"$BIN" init < /dev/null > "$WORK/init.log" 2>&1
+[[ $? -eq 2 ]] || fail "init without a terminal did not return 2" "$WORK/init.log"
 
 # Invalid usage must return 2
 "$BIN" audit --only x --favorites > "$WORK/usage.log" 2>&1

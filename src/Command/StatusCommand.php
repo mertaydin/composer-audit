@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Command;
 
+use ComposerAudit\Audit\UpdateCheck;
 use ComposerAudit\Cli\Args;
 use ComposerAudit\Cli\Frame;
 use ComposerAudit\Cli\Output;
@@ -59,21 +60,21 @@ final class StatusCommand implements Command
 
     /**
      * Compact box for the shell hook; the border colour gives the state
-     * (red: vulnerabilities, yellow: updates / not checked, green: clean).
+     * (red: vulnerabilities, yellow: updates / blocked / not checked, green: clean).
      *
      *   ╭─ composer-audit ──────────────── 26.12 22:38 (just now) · favorites ─╮
      *   │ ✗ Vulnerable   shop (7 advisories)                                   │
-     *   │ ↑ Updates      panel (2), web (4)                                    │
+     *   │ ↑ Updates      panel (2), web (4, 1 major)                           │
      *   ├──────────────────────────────────────────────────────────────────────┤
      *   │ Details: composer-audit status                                       │
      *   ╰──────────────────────────────────────────────────────────────────────╯
      *
-     * @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>} $run
+     * @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>} $run
      */
     private function brief(Output $out, array $run): void
     {
         $w = self::BRIEF_WIDTH;
-        $clean = $run['vulnerable'] === [] && $run['updates'] === [] && $run['unchecked'] === [];
+        $clean = self::clean($run);
         $stale = $this->age($run['time']) > self::STALE_AFTER;
         $border = match (true) {
             $run['vulnerable'] !== []  => 'red',
@@ -97,14 +98,14 @@ final class StatusCommand implements Command
         $out->line($b . '╭─' . $out->c('white') . $title . $b . str_repeat('─', $fill)
             . $out->c('gray') . $info . $b . '─╮' . $r);
 
-        $section = function (string $icon, string $label, string $color, array $items, string $unit) use ($row): void {
+        $section = function (string $icon, string $label, string $color, array $items, string $unit, array $notes = []) use ($row): void {
             if ($items === []) {
                 return;
             }
             // Placeholder (private-use char, not whitespace) inside "name (n)" so a line never ends between the two
             $lines = array_map(
                 static fn (string $l) => str_replace("\u{E000}", ' ', $l),
-                Text::wrap(self::names($items, $unit, "\u{E000}"), self::BRIEF_WIDTH - 15),
+                Text::wrap(self::names($items, $unit, "\u{E000}", $notes), self::BRIEF_WIDTH - 15),
             );
             foreach ($lines as $i => $line) {
                 $row(($i === 0 ? Text::pad("{$icon} {$label}", 15) : str_repeat(' ', 15)) . $line, $i === 0 ? $color : 'light');
@@ -115,7 +116,8 @@ final class StatusCommand implements Command
             $row('✓ No vulnerabilities, no updates (' . self::plural($run['projects'], 'project') . ')', 'green');
         } else {
             $section('✗', 'Vulnerable', 'red', $run['vulnerable'], 'advisory');
-            $section('↑', 'Updates', 'yellow', $run['updates'], 'package');
+            $section('↑', 'Updates', 'yellow', $run['updates'], 'package', self::majorNotes($run));
+            $section('!', 'Blocked', 'yellow', array_fill_keys($run['blocked'], 0), '');
             $section('!', 'Not checked', 'yellow', array_fill_keys($run['unchecked'], 0), '');
         }
 
@@ -126,34 +128,42 @@ final class StatusCommand implements Command
 
         if (!$clean) {
             $rule('├', '┤');
-            $row('Details: composer-audit status', 'gray');
+            $row('Details: composer-audit status'
+                . ($run['vulnerable'] !== [] || $run['blocked'] !== [] ? ' · Fix: composer-audit fix' . self::scopeArgs($run['scope']) : ''), 'gray');
         }
 
         $rule('╰', '╯');
     }
 
-    /** @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>} $run */
+    /** @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>} $run */
     private function full(Output $out, array $run): void
     {
         $f = new Frame($out);
         $f->header('LAST AUDIT RUN', $this->when($run['time']) . ' · ' . self::scope($run['scope']) . ' · ' . self::plural($run['projects'], 'project'));
 
-        if ($run['vulnerable'] === [] && $run['updates'] === [] && $run['unchecked'] === []) {
+        if (self::clean($run)) {
             $f->line('✓ No vulnerabilities, no updates.', 'green');
         }
 
-        $section = function (string $title, string $color, array $items, string $unit) use ($f): void {
+        $section = function (string $title, string $color, array $items, string $unit, array $notes = []) use ($f): void {
             if ($items === []) {
                 return;
             }
             $f->line($title, $color);
             foreach ($items as $name => $n) {
-                $f->line('   ' . $name . ($unit !== '' ? '  (' . self::plural($n, $unit) . ')' : ''), 'light');
+                $note = isset($notes[$name]) && $notes[$name] !== '' ? ': ' . $notes[$name] : '';
+                $f->line('   ' . $name . ($unit !== '' ? '  (' . self::plural($n, $unit) . $note . ')' : ''), 'light');
             }
         };
 
+        $kinds = [];
+        foreach ($run['kinds'] as $name => $k) {
+            $kinds[$name] = UpdateCheck::describe($k);
+        }
+
         $section('✗ Vulnerabilities (' . self::plural(count($run['vulnerable']), 'project') . ')', 'red', $run['vulnerable'], 'advisory');
-        $section('↑ Updates available (' . self::plural(count($run['updates']), 'project') . ')', 'yellow', $run['updates'], 'package');
+        $section('↑ Updates available (' . self::plural(count($run['updates']), 'project') . ')', 'yellow', $run['updates'], 'package', $kinds);
+        $section('! Update blocked by security advisories (' . self::plural(count($run['blocked']), 'project') . ')', 'yellow', array_fill_keys($run['blocked'], 0), '');
         $section('! Could not be checked (' . self::plural(count($run['unchecked']), 'project') . ')', 'yellow', array_fill_keys($run['unchecked'], 0), '');
 
         if ($this->age($run['time']) > self::STALE_AFTER) {
@@ -162,12 +172,10 @@ final class StatusCommand implements Command
         }
 
         $f->middle();
-        $again = match (true) {
-            str_starts_with($run['scope'], 'only:') => 'composer-audit audit --only ' . substr($run['scope'], 5),
-            $run['scope'] === 'favorites'           => 'composer-audit audit --favorites',
-            default                                 => 'composer-audit audit',
-        };
-        $f->line("Details: {$again}", 'gray');
+        $f->line('Details: composer-audit audit' . self::scopeArgs($run['scope']), 'gray');
+        if ($run['vulnerable'] !== [] || $run['blocked'] !== []) {
+            $f->line('Fix:     composer-audit fix' . self::scopeArgs($run['scope']), 'gray');
+        }
         $f->line('History: composer-audit status --history', 'gray');
         $f->line('Log:     ' . $this->log->path(), 'gray');
         $f->bottom();
@@ -230,6 +238,40 @@ final class StatusCommand implements Command
         return max(0, time() - (int) strtotime($time));
     }
 
+    /** @param array{vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, blocked: list<string>} $run */
+    private static function clean(array $run): bool
+    {
+        return $run['vulnerable'] === [] && $run['updates'] === [] && $run['unchecked'] === [] && $run['blocked'] === [];
+    }
+
+    /**
+     * "1 major" for projects with major updates (shown next to the count).
+     *
+     * @return array<string, string>
+     */
+    private static function majorNotes(array $run): array
+    {
+        $notes = [];
+
+        foreach ($run['kinds'] as $name => $k) {
+            if (($k['major'] ?? 0) > 0) {
+                $notes[$name] = $k['major'] . ' major';
+            }
+        }
+
+        return $notes;
+    }
+
+    /** The run's selection as options: " --favorites", " --only a,b" or "" */
+    private static function scopeArgs(string $scope): string
+    {
+        return match (true) {
+            str_starts_with($scope, 'only:') => ' --only ' . substr($scope, 5),
+            $scope === 'favorites'           => ' --favorites',
+            default                          => '',
+        };
+    }
+
     private static function scope(string $scope): string
     {
         return match (true) {
@@ -240,16 +282,17 @@ final class StatusCommand implements Command
     }
 
     /** @param array<string, int> $items */
-    private static function names(array $items, string $unit = '', string $space = ' '): string
+    private static function names(array $items, string $unit = '', string $space = ' ', array $notes = []): string
     {
         $shown = [];
         $single = count($items) === 1 && $unit !== '';
 
         foreach (array_slice($items, 0, self::BRIEF_NAMES, true) as $name => $n) {
+            $note = isset($notes[$name]) ? ',' . $space . str_replace(' ', $space, $notes[$name]) : '';
             $shown[] = match (true) {
                 $n <= 0  => (string) $name,
-                $single  => "{$name}{$space}(" . str_replace(' ', $space, self::plural($n, $unit)) . ')',
-                default  => "{$name}{$space}({$n})",
+                $single  => "{$name}{$space}(" . str_replace(' ', $space, self::plural($n, $unit)) . $note . ')',
+                default  => "{$name}{$space}({$n}{$note})",
             };
         }
 

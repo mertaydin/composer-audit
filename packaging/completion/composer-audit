@@ -14,7 +14,7 @@ _composer_audit()
     local cur prev words cword
     _init_completion -n =, || return
 
-    local commands="audit update-check outdated laravel php run test-email projects doctor status shell-hook version help"
+    local commands="audit update-check fix outdated laravel php run test-email projects doctor init status shell-hook version help"
     local options="--dir --only --favorites --jobs --square --report --notify
         --notify-email --notify-always --no-npm --yes --quiet --config
         --no-color --help --version --names --notify-new --min-severity

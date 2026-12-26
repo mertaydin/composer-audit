@@ -1,3 +1,21 @@
+composer-audit (0.6.0) unstable; urgency=medium
+
+  * New fix command: for each composer advisory, whether an update fixes it,
+    the constraint to raise (first fixed release), the package that holds an
+    indirect dependency back, or that no fix exists yet. --yes applies
+    updates and same-major constraint changes, re-runs composer audit and
+    the project's test script; major changes are never applied.
+  * New init command: step-by-step setup of the projects folder, favorites,
+    e-mail address, systemd timer and shell hook.
+  * update-check / audit: updates are split into patch, minor and major;
+    major updates are listed separately.
+  * Composer 2.9+ security blocking: a project whose update cannot resolve
+    because every allowed version has advisories is reported as "blocked"
+    with the package and constraint, instead of a generic error.
+  * status and the shell hook show major updates and blocked projects.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 01:00:00 +0300
+
 composer-audit (0.5.1) unstable; urgency=medium
 
   * status --brief: the shell hook summary is shown in a box whose border

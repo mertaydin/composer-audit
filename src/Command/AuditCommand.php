@@ -6,6 +6,7 @@ namespace ComposerAudit\Command;
 
 use ComposerAudit\Audit\Advisory;
 use ComposerAudit\Audit\AdvisoryFilter;
+use ComposerAudit\Audit\BlockedUpdate;
 use ComposerAudit\Audit\ComposerAudit;
 use ComposerAudit\Audit\NpmAudit;
 use ComposerAudit\Audit\Severity;
@@ -51,11 +52,15 @@ final class AuditCommand extends ScanCommand
     private array $logUpdates = [];
     /** @var list<string> */
     private array $logUnchecked = [];
+    /** @var array<string, array<string, int>> project => update kinds */
+    private array $logKinds = [];
+    /** @var list<string> projects whose update check was blocked by advisories */
+    private array $logBlocked = [];
 
     // Counters: Pos = problem found, Neg = clean, Fail = could not be checked
     private int $cPos = 0, $cNeg = 0, $cFail = 0;
     private int $nPos = 0, $nNeg = 0, $nFail = 0, $nSkip = 0;
-    private int $uPos = 0, $uNeg = 0, $uFail = 0;
+    private int $uPos = 0, $uNeg = 0, $uFail = 0, $uBlocked = 0;
 
     /** @var list<array{0: string, 1: string}> vulnerability details: [color|'THIN', text] */
     private array $details = [];
@@ -352,20 +357,32 @@ final class AuditCommand extends ScanCommand
     /** @return array{0: string, 1: string, 2: string, 3: string} */
     private function updatePart(Project $p, ProcessResult $r): array
     {
-        [$state, $count, $error] = $this->readUpdateCheck($p, $r);
+        $u = $this->readUpdateCheck($p, $r);
+        $count = $u['count'];
+        $major = $u['kinds']['major'] ?? 0;
 
-        switch ($state) {
+        if ($count > 0) {
+            $this->logUpdates[$p->name] = $count;
+            $this->logKinds[$p->name] = $u['kinds'];
+        }
+
+        switch ($u['state']) {
             case 'timeout':
                 $this->uFail++;
                 return ['fail', '! Timed out', 'yellow', '! timeout'];
             case 'error':
                 $this->uFail++;
-                $this->errors[] = ["{$p->name} (composer update)", $error];
+                $this->errors[] = ["{$p->name} (composer update)", $u['error']];
                 return ['fail', '! Error', 'yellow', '! error'];
+            case 'blocked':
+                $this->uBlocked++;
+                $this->logBlocked[] = $p->name;
+                return ['problem', '! Blocked', 'yellow', '! blocked: ' . BlockedUpdate::names($u['blocked'])];
             case 'pending':
                 $this->uPos++;
-                $this->logUpdates[$p->name] = $count;
-                return ['problem', "↑ {$count} pkg", 'red', "↑ {$count} packages"];
+                return $major > 0
+                    ? ['problem', "↑ {$count} ({$major} maj)", 'red', "↑ {$count} packages, {$major} major"]
+                    : ['problem', "↑ {$count} pkg", 'yellow', "↑ {$count} packages"];
             default:
                 $this->uNeg++;
                 return ['ok', '✓ Current', 'green', '✓ up to date'];
@@ -416,6 +433,9 @@ final class AuditCommand extends ScanCommand
         $f->thin();
         $this->summary('yellow', 'Updates available', $this->uPos, $total);
         $this->summary('green', 'No updates', $this->uNeg, $total);
+        if ($this->uBlocked > 0) {
+            $this->summary('yellow', 'Updates: blocked', $this->uBlocked, $total);
+        }
         if ($this->uFail > 0) {
             $this->summary('yellow', 'Updates: unchecked', $this->uFail, $total);
         }
@@ -438,6 +458,7 @@ final class AuditCommand extends ScanCommand
 
         $this->closeSummary();
         $this->printDetails();
+        $this->printUpdateNotes();
         $this->printExpired();
         $this->printErrors();
         $this->writeRunLog();
@@ -531,7 +552,8 @@ final class AuditCommand extends ScanCommand
 
         $log = RunLog::default();
 
-        if (!$log->append($scope, count($this->projects), $this->logVulnerable, $this->logUpdates, $this->logUnchecked)) {
+        if (!$log->append($scope, count($this->projects), $this->logVulnerable, $this->logUpdates, $this->logUnchecked,
+            $this->logKinds, $this->logBlocked)) {
             $this->out->colored('yellow', '! Could not write the run log: ' . $log->path());
         }
     }

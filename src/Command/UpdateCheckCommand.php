@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Command;
 
+use ComposerAudit\Audit\BlockedUpdate;
+use ComposerAudit\Audit\UpdateCheck;
 use ComposerAudit\Project\Project;
 use ComposerAudit\Runner\Task;
 use ComposerAudit\Tools\Composer;
@@ -14,13 +16,17 @@ use ComposerAudit\Tools\Composer;
  * Runs `composer update --dry-run` in each project (no files are changed)
  * and only reports whether updates are available.
  *
- * Exit code: 1 = updates available, 2 = some could not be checked, 0 = all up to date.
+ * Updates are split into patch / minor / major; a project whose update is
+ * blocked by security advisories (composer 2.9+) is reported as such.
+ *
+ * Exit code: 1 = updates available or blocked, 2 = some could not be checked, 0 = all up to date.
  */
 final class UpdateCheckCommand extends ScanCommand
 {
     private int $pos = 0;
     private int $neg = 0;
     private int $fail = 0;
+    private int $blockedCount = 0;
 
     protected function title(): string
     {
@@ -60,22 +66,30 @@ final class UpdateCheckCommand extends ScanCommand
         $p = $this->projects[$i];
         $r = $this->result($i, 'composer-dryrun');
 
-        [$state, $count, $error] = $this->readUpdateCheck($p, $r);
+        $u = $this->readUpdateCheck($p, $r);
+        $count = $u['count'];
+        $kinds = UpdateCheck::describe($u['kinds']);
+        $major = ($u['kinds']['major'] ?? 0) > 0;
 
         // [table color, table text, tile color, tile text]
-        switch ($state) {
+        switch ($u['state']) {
             case 'timeout':
                 $this->fail++;
                 [$color, $text, $tColor, $tText] = ['yellow', '! Timeout', 'yellow', '! timeout'];
                 break;
             case 'error':
                 $this->fail++;
-                $this->errors[] = [$p->name, $error];
+                $this->errors[] = [$p->name, $u['error']];
                 [$color, $text, $tColor, $tText] = ['yellow', "! Check failed (code: {$r->exitCode})", 'yellow', '! check failed'];
+                break;
+            case 'blocked':
+                $this->blockedCount++;
+                $more = $count > 0 ? " ({$count} upd)" : '';
+                [$color, $text, $tColor, $tText] = ['yellow', "! Blocked by advisories{$more}", 'yellow', '! blocked: ' . BlockedUpdate::names($u['blocked'])];
                 break;
             case 'pending':
                 $this->pos++;
-                [$color, $text, $tColor, $tText] = ['red', "↑ Updates available ({$count} pkg)", 'yellow', "↑ {$count} packages"];
+                [$color, $text, $tColor, $tText] = [$major ? 'red' : 'yellow', "↑ {$count} pkg: {$kinds}", $major ? 'red' : 'yellow', "↑ {$count}: {$kinds}"];
                 break;
             default:
                 $this->neg++;
@@ -100,14 +114,18 @@ final class UpdateCheckCommand extends ScanCommand
 
         $this->summary('red', 'Updates available', $this->pos, $total);
         $this->summary('green', 'No updates', $this->neg, $total);
+        if ($this->blockedCount > 0) {
+            $this->summary('yellow', 'Blocked by advisories', $this->blockedCount, $total);
+        }
         $this->summary('yellow', 'Unchecked', $this->fail, $total);
 
         $this->closeSummary();
+        $this->printUpdateNotes();
         $this->printErrors();
 
         $this->out->line();
 
-        if ($this->pos > 0) {
+        if ($this->pos + $this->blockedCount > 0) {
             return 1;
         }
 

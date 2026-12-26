@@ -11,6 +11,8 @@ use ComposerAudit\Cli\UsageException;
 use ComposerAudit\Command\AuditCommand;
 use ComposerAudit\Command\Command;
 use ComposerAudit\Command\DoctorCommand;
+use ComposerAudit\Command\FixCommand;
+use ComposerAudit\Command\InitCommand;
 use ComposerAudit\Command\LaravelCommand;
 use ComposerAudit\Command\InteractiveCommand;
 use ComposerAudit\Command\OutdatedCommand;
@@ -33,7 +35,7 @@ final class Application
     public const NAME = 'composer-audit';
 
     /** Commands that only read or print: no report file, no e-mail */
-    private const QUIET_COMMANDS = ['test-email', 'projects', 'doctor', 'status', 'shell-hook'];
+    private const QUIET_COMMANDS = ['test-email', 'projects', 'doctor', 'status', 'shell-hook', 'init'];
 
     /** Commands that support --square */
     private const SQUARE_COMMANDS = ['audit', 'update-check', 'outdated'];
@@ -186,6 +188,8 @@ final class Application
         $commands = [
             'audit'        => new AuditCommand(),
             'update-check' => new UpdateCheckCommand(),
+            'fix'          => new FixCommand(),
+            'init'         => new InitCommand(),
             'outdated'     => new OutdatedCommand(),
             'laravel'      => new LaravelCommand(),
             'php'          => new PhpCommand(),
@@ -219,10 +223,12 @@ final class Application
             throw new UsageException('--square can only be used with ' . implode(', ', self::SQUARE_COMMANDS) . '.');
         }
 
-        foreach (['notify-new', 'min-severity'] as $option) {
-            if ($args->has($option) && $args->command !== 'audit') {
-                throw new UsageException("--{$option} can only be used with audit.");
-            }
+        if ($args->has('notify-new') && $args->command !== 'audit') {
+            throw new UsageException('--notify-new can only be used with audit.');
+        }
+
+        if ($args->has('min-severity') && !in_array($args->command, ['audit', 'fix'], true)) {
+            throw new UsageException('--min-severity can only be used with audit and fix.');
         }
 
         $min = $args->value('min-severity');
@@ -258,7 +264,10 @@ final class Application
 
         Commands:
           audit            composer audit + npm audit + update check
-          update-check     Are updates available? (does not modify files)
+          update-check     Are updates available? (patch/minor/major; does not
+                           modify files)
+          fix              How to fix the composer advisories of each project;
+                           --yes applies updates within the same major version
           outdated         Outdated direct dependencies (major/minor/patch)
           laravel          Laravel versions and official support status
           php              PHP constraint, installed PHP and platform compatibility
@@ -266,6 +275,8 @@ final class Application
           test-email       Send a test email using the email settings
           projects         List discovered projects
           doctor           Check the installation and settings
+          init             First-time setup: folder, favorites, e-mail, timer,
+                           shell hook (asks step by step)
           status           Result of the last audit run (--brief, --history)
           shell-hook       Bash code that shows it in the terminal:
                            eval "\$(composer-audit shell-hook)" in ~/.bashrc
@@ -287,11 +298,12 @@ final class Application
           --notify-always      Send an email even if there are no issues
           --notify-new         audit: email only for vulnerabilities that are new
                                since the previous run
-          --min-severity LVL   audit: count only advisories of this severity or
-                               higher (low, moderate, high, critical)
+          --min-severity LVL   audit, fix: count only advisories of this severity
+                               or higher (low, moderate, high, critical)
           --no-npm             Skip npm audit
           --names              projects: print only the names, one per line
-          -y, --yes            Answer "Y" in interactive mode (except commit/push)
+          -y, --yes            Answer "Y" in interactive mode (except commit/push);
+                               fix: apply the changes
           -q, --quiet          No output, no prompts (for cron)
           --config FILE        Use this config file
           --no-color           Disable colors (NO_COLOR=1 also works)

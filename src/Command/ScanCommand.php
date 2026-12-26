@@ -12,12 +12,15 @@ use ComposerAudit\Cli\Tiles;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Php\PhpSwitcher;
+use ComposerAudit\Audit\BlockedUpdate;
 use ComposerAudit\Audit\UpdateCheck;
+use ComposerAudit\Process\Process;
 use ComposerAudit\Process\ProcessResult;
 use ComposerAudit\Project\Project;
 use ComposerAudit\Project\ProjectFinder;
 use ComposerAudit\Runner\ParallelRunner;
 use ComposerAudit\Runner\Task;
+use ComposerAudit\Tools\Composer;
 use ComposerAudit\Tools\ErrorSummary;
 
 /**
@@ -46,6 +49,12 @@ abstract class ScanCommand implements Command
 
     /** @var list<array{0: string, 1: string}> unchecked: [title, reason] */
     protected array $errors = [];
+
+    /** @var array<string, list<array{name: string, from: string, to: string, kind: string}>> project => updates */
+    protected array $updateDetails = [];
+
+    /** @var array<string, list<array{package: string, constraint: string, by: string}>> project => blocking packages */
+    protected array $blocked = [];
 
     abstract protected function title(): string;
 
@@ -177,36 +186,146 @@ abstract class ScanCommand implements Command
     /**
      * Reads the composer update --dry-run result and adds it to the report.
      *
-     * @return array{0: string, 1: int, 2: string} [ok|pending|timeout|error, package count, error summary]
+     * state: ok | pending (updates available) | blocked (composer 2.9+ refused
+     * to resolve because every allowed version of a package has advisories) |
+     * timeout | error. For a blocked project the check is repeated with the
+     * blocking off, so the update count is still known.
+     *
+     * @return array{state: string, count: int, error: string, kinds: array<string, int>, blocked: list<array{package: string, constraint: string, by: string}>}
      */
     protected function readUpdateCheck(Project $p, ProcessResult $r): array
     {
+        $result = ['state' => 'ok', 'count' => 0, 'error' => '', 'kinds' => [], 'blocked' => []];
+
         if (self::timedOut($r)) {
             $this->report->add($p->name, 'composer-update', 'TIMEOUT');
-            return ['timeout', 0, ''];
+            return ['state' => 'timeout'] + $result;
         }
 
         if ($r->exitCode !== 0) {
-            $error = ErrorSummary::of($r->stderr . "\n" . $r->stdout);
-            $this->report->add($p->name, 'composer-update', 'ERROR', '', $error);
-            return ['error', 0, $error];
+
+            $blocked = BlockedUpdate::parse($r->stderr . "\n" . $r->stdout);
+
+            if ($blocked === []) {
+                $error = ErrorSummary::of($r->stderr . "\n" . $r->stdout);
+                $this->report->add($p->name, 'composer-update', 'ERROR', '', $error);
+                return ['state' => 'error', 'error' => $error] + $result;
+            }
+
+            foreach ($blocked as $b) {
+                $this->report->add($p->name, 'composer-update', 'BLOCKED', $b['package'],
+                    self::blockedText($b) . ' – composer-audit fix --only ' . $p->name);
+            }
+
+            $retry = Process::run(
+                Composer::command($p, $this->out, 'update', '--dry-run', '--no-interaction', '--no-ansi', '--no-scripts'),
+                $p->dir, $this->config->timeout(), BlockedUpdate::ENV,
+            );
+
+            $this->blocked[$p->name] = $blocked;
+            $result = ['state' => 'blocked', 'blocked' => $blocked] + $result;
+
+            if (!$retry->ok()) {
+                return $result;
+            }
+
+            $r = $retry;
         }
 
         // Composer writes package operations to stderr
         $check = UpdateCheck::parse($r->stdout . "\n" . $r->stderr);
 
         if ($check->count === 0) {
-            $this->report->add($p->name, 'composer-update', 'UP TO DATE');
-            return ['ok', 0, ''];
+            if ($result['state'] === 'ok') {
+                $this->report->add($p->name, 'composer-update', 'UP TO DATE');
+            }
+            return $result;
         }
 
-        $this->report->add($p->name, 'composer-update', 'UPDATES AVAILABLE', '', "{$check->count} packages");
+        $kinds = $check->kinds();
+        $this->report->add($p->name, 'composer-update', 'UPDATES AVAILABLE', '',
+            "{$check->count} packages (" . UpdateCheck::describe($kinds) . ')');
 
         foreach ($check->packages as $pkg) {
-            $this->report->add($p->name, 'composer-update', 'UPDATES AVAILABLE', $pkg['name'], "{$pkg['from']} → {$pkg['to']}");
+            $this->report->add($p->name, 'composer-update', 'UPDATES AVAILABLE', $pkg['name'],
+                "{$pkg['from']} → {$pkg['to']} ({$pkg['kind']})");
         }
 
-        return ['pending', $check->count, ''];
+        $this->updateDetails[$p->name] = $check->packages;
+
+        return [
+            'state'  => $result['state'] === 'blocked' ? 'blocked' : 'pending',
+            'count'  => $check->count,
+            'kinds'  => $kinds,
+        ] + $result;
+    }
+
+    /** "guzzlehttp/psr7 ^1.8 (composer.json): every allowed version has advisories" */
+    protected static function blockedText(array $b): string
+    {
+        if ($b['package'] === '?') {
+            return 'composer refused to resolve: a required version has security advisories';
+        }
+
+        $where = $b['by'] !== '' ? " (required by {$b['by']})" : '';
+
+        return "{$b['package']} {$b['constraint']}{$where}: every allowed version has security advisories";
+    }
+
+    /**
+     * Projects whose update check was blocked, and major updates: printed after
+     * the summary.
+     */
+    protected function printUpdateNotes(): void
+    {
+        $majors = [];
+
+        foreach ($this->updateDetails as $project => $packages) {
+            foreach ($packages as $pkg) {
+                if ($pkg['kind'] === 'major') {
+                    $majors[$project][] = $pkg;
+                }
+            }
+        }
+
+        if ($this->blocked !== []) {
+            $f = $this->frame->withBorder('yellow');
+            $f->header('UPDATE BLOCKED BY SECURITY ADVISORIES');
+
+            foreach ($this->blocked as $project => $list) {
+                $f->line($project, 'white');
+                foreach ($list as $b) {
+                    $f->wrap(self::blockedText($b), 'light', 3);
+                }
+            }
+
+            $f->thin();
+            $f->wrap('Composer 2.9+ will not install these versions. Raise the version constraint to a fixed release: '
+                . 'composer-audit fix --only PROJECT shows the command.', 'gray');
+            $f->bottom();
+        }
+
+        if ($majors !== []) {
+            $f = $this->frame->withBorder('yellow');
+            $f->header('MAJOR UPDATES', 'may contain breaking changes: read the upgrade notes');
+            $shown = 0;
+
+            foreach ($majors as $project => $list) {
+                $f->line($project, 'white');
+                foreach ($list as $pkg) {
+                    if (++$shown > $this->config->detailMax()) {
+                        break 2;
+                    }
+                    $f->line("   {$pkg['name']}  {$pkg['from']} → {$pkg['to']}", 'light');
+                }
+            }
+
+            if ($shown > $this->config->detailMax()) {
+                $f->line(' ... (all in the --report file)', 'gray');
+            }
+
+            $f->bottom();
+        }
     }
 
     /** Right-aligned duration for a table row */
