@@ -143,7 +143,7 @@ composer-audit does not need root; running it as your own user is preferred.
 ## Scheduled runs
 
 The package ships a systemd timer template; it is not enabled by default.
-To scan every day at about 07:00 as user `deploy` and send an e-mail when
+To scan every 3 hours as user `deploy` and send an e-mail when
 a new vulnerability appears (using that user's `config.ini` and `mail.conf`):
 
 ```bash
@@ -165,6 +165,39 @@ sudo systemctl edit composer-audit@deploy.service
 To change the time, `sudo systemctl edit composer-audit@deploy.timer` and set
 `OnCalendar=` (an empty line first, then the new value). Exit code `1`
 (issues found) counts as success for the unit; `2` marks it as failed.
+
+### In the terminal
+
+Every `audit` run adds a line to `~/.local/state/composer-audit/audit.log`.
+`composer-audit status` shows the last result without scanning
+(`--history`: the last 20 runs). To see it in the terminal, add the shell
+hook to `~/.bashrc`:
+
+```bash
+echo 'eval "$(composer-audit shell-hook)"' >> ~/.bashrc
+```
+
+It prints a short summary when a terminal opens, and again after a new run
+has finished, at the next prompt (any command, `cd` or an empty Enter):
+
+```
+composer-audit · 27.12 09:00 (2 h ago) · favorites
+  ✗ 2 projects with vulnerabilities: sabim (3), AniBox (1)
+  ↑ 3 projects with updates: sabimMobile (2), RuyaYorum (5), izle7 (1)
+  → composer-audit status
+```
+
+For example, favorites every 3 hours, shown in the terminal, with an e-mail
+for new vulnerabilities:
+
+```bash
+sudo systemctl enable --now composer-audit@$USER.timer
+sudo systemctl edit composer-audit@$USER.service
+# [Service]
+# Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify-new"
+```
+
+The log is per user, so enable the timer for the user you log in as.
 
 ## Configuration
 
@@ -234,11 +267,12 @@ src/Project/                project discovery (--only, --favorites, favorites fi
 src/Process/                external command execution (timeout, SIGTERM → SIGKILL)
 src/Command/                commands; ScanCommand is the shared flow of scan commands,
                             InteractiveCommand is the interactive mode (run)
-src/Audit/                  composer / npm / dry-run / outdated output parsers
+src/Audit/                  composer / npm / dry-run / outdated output parsers,
+                            AdvisoryFilter ([ignore], min_severity), AuditState (--notify-new)
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
 src/Php/                    system PHP switching via update-alternatives
 src/Laravel/                Laravel release schedule and support status
-src/Report/                 --report (md / csv / json)
+src/Report/                 --report (md / csv / json), RunLog (audit.log for status)
 src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail)
 packaging/                  .deb definition, /etc config file, build, apt repository, smoke test
 debian/                     source package for the Launchpad PPA
@@ -260,8 +294,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.4.0_all.deb
-sudo apt install ./dist/composer-audit_0.4.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.5.0_all.deb
+sudo apt install ./dist/composer-audit_0.5.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -323,9 +357,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.4.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.4.0"
-git tag v0.4.0
+echo 0.5.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.5.0"
+git tag v0.5.0
 git push && git push --tags
 ```
 
@@ -349,14 +383,14 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.4.0 "Description of changes"      # new changelog entry
+dch -v 0.5.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.4.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.5.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 

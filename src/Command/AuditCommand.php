@@ -12,6 +12,7 @@ use ComposerAudit\Audit\Severity;
 use ComposerAudit\Process\Process;
 use ComposerAudit\Process\ProcessResult;
 use ComposerAudit\Project\Project;
+use ComposerAudit\Report\RunLog;
 use ComposerAudit\Runner\Task;
 use ComposerAudit\Tools\Composer;
 use ComposerAudit\Tools\ErrorSummary;
@@ -39,6 +40,17 @@ final class AuditCommand extends ScanCommand
 
     /** Muted advisories in this run */
     private int $ignored = 0, $below = 0;
+
+    /**
+     * For the run log (status, shell hook)
+     *
+     * @var array<string, int> project => counted advisories
+     */
+    private array $logVulnerable = [];
+    /** @var array<string, int> project => packages to update */
+    private array $logUpdates = [];
+    /** @var list<string> */
+    private array $logUnchecked = [];
 
     // Counters: Pos = problem found, Neg = clean, Fail = could not be checked
     private int $cPos = 0, $cNeg = 0, $cFail = 0;
@@ -147,6 +159,14 @@ final class AuditCommand extends ScanCommand
         }
 
         $this->addDetails($p, array_merge($cAdvisories, $nAdvisories));
+
+        $counted = count($cAdvisories) + count($nAdvisories);
+        if ($counted > 0) {
+            $this->logVulnerable[$p->name] = $counted;
+        }
+        if (in_array('fail', [$cState, $nState, $uState], true)) {
+            $this->logUnchecked[] = $p->name;
+        }
 
         // For --notify-new: what counts in this project, and whether every check finished
         $found = [];
@@ -344,6 +364,7 @@ final class AuditCommand extends ScanCommand
                 return ['fail', '! Error', 'yellow', '! error'];
             case 'pending':
                 $this->uPos++;
+                $this->logUpdates[$p->name] = $count;
                 return ['problem', "↑ {$count} pkg", 'red', "↑ {$count} packages"];
             default:
                 $this->uNeg++;
@@ -419,6 +440,7 @@ final class AuditCommand extends ScanCommand
         $this->printDetails();
         $this->printExpired();
         $this->printErrors();
+        $this->writeRunLog();
 
         $this->out->line();
 
@@ -495,6 +517,22 @@ final class AuditCommand extends ScanCommand
 
         if ($shown < count($groups)) {
             $this->details[] = ['gray', ' ... and ' . (count($groups) - $shown) . ' more packages (all in the --report file)'];
+        }
+    }
+
+    /** One line in the run log, read by `status` and the shell hook */
+    private function writeRunLog(): void
+    {
+        $scope = match (true) {
+            $this->args->only() !== []    => 'only:' . implode(',', $this->args->only()),
+            $this->args->has('favorites') => 'favorites',
+            default                       => 'all',
+        };
+
+        $log = RunLog::default();
+
+        if (!$log->append($scope, count($this->projects), $this->logVulnerable, $this->logUpdates, $this->logUnchecked)) {
+            $this->out->colored('yellow', '! Could not write the run log: ' . $log->path());
         }
     }
 

@@ -14,6 +14,7 @@ use ComposerAudit\Config\Config;
 use ComposerAudit\Laravel\SupportCalendar;
 use ComposerAudit\Notify\MailConfig;
 use ComposerAudit\Report\Report;
+use ComposerAudit\Report\RunLog;
 use ComposerAudit\Process\Process;
 use ComposerAudit\Project\ProjectFinder;
 
@@ -48,6 +49,7 @@ final class DoctorCommand implements Command
         $this->checkAdvisoryFilters($config);
         $this->checkLaravelCalendar($config);
         $this->checkSchedule();
+        $this->checkTerminal();
 
         $this->frame->middle();
 
@@ -353,6 +355,31 @@ final class DoctorCommand implements Command
     }
 
     // ------------------------------------------------------------
+
+    private function checkTerminal(): void
+    {
+        $this->section('Terminal (status, shell-hook)');
+
+        $log = RunLog::default();
+        $run = $log->last()[0] ?? null;
+
+        if ($run === null) {
+            $this->info('Last run', 'none recorded yet (every audit run writes a line to the run log)');
+        } else {
+            $age = time() - (int) strtotime($run['time']);
+            $text = date('d.m.Y H:i', (int) strtotime($run['time'])) . ' (' . $run['scope'] . ')';
+            $age > 86400
+                ? $this->warn('Last run', $text . ', more than a day ago')
+                : $this->ok('Last run', $text);
+        }
+
+        $rc = (getenv('HOME') ?: '/root') . '/.bashrc';
+        $hooked = is_readable($rc) && str_contains((string) file_get_contents($rc), 'composer-audit shell-hook');
+
+        $hooked
+            ? $this->ok('Shell hook', "enabled in {$rc}")
+            : $this->info('Shell hook', "not enabled; add to ~/.bashrc: eval \"\$(composer-audit shell-hook)\"");
+    }
 
     private function section(string $title): void
     {

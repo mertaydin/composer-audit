@@ -1,3 +1,17 @@
+composer-audit (0.5.0) unstable; urgency=medium
+
+  * audit: every run appends a summary line to a run log
+    (~/.local/state/composer-audit/audit.log, rotated at 1 MB).
+  * New status command: summary of the last run; --brief for a short
+    terminal notice, --history for the last 20 runs.
+  * New shell-hook command: bash code for ~/.bashrc that shows the summary
+    at login and once after each new run (checked at every prompt).
+  * systemd timer: runs every 3 hours instead of once a day.
+  * doctor: last run and shell hook checks.
+  * bash completion: new commands and options.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sat, 26 Dec 2026 21:00:00 +0300
+
 composer-audit (0.4.0) unstable; urgency=medium
 
   * audit: [ignore] section to mute known advisories until a date; expired

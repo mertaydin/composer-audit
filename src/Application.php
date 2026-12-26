@@ -16,6 +16,8 @@ use ComposerAudit\Command\InteractiveCommand;
 use ComposerAudit\Command\OutdatedCommand;
 use ComposerAudit\Command\PhpCommand;
 use ComposerAudit\Command\ProjectsCommand;
+use ComposerAudit\Command\ShellHookCommand;
+use ComposerAudit\Command\StatusCommand;
 use ComposerAudit\Command\TestEmailCommand;
 use ComposerAudit\Command\UpdateCheckCommand;
 use ComposerAudit\Config\Config;
@@ -24,10 +26,14 @@ use ComposerAudit\Notify\MailConfig;
 use ComposerAudit\Notify\Mailer;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\ReportWriter;
+use ComposerAudit\Report\RunLog;
 
 final class Application
 {
     public const NAME = 'composer-audit';
+
+    /** Commands that only read or print: no report file, no e-mail */
+    private const QUIET_COMMANDS = ['test-email', 'projects', 'doctor', 'status', 'shell-hook'];
 
     /** Commands that support --square */
     private const SQUARE_COMMANDS = ['audit', 'update-check', 'outdated'];
@@ -104,7 +110,7 @@ final class Application
         $report = new Report();
         $code = $command->execute($args, $config, $out, $report);
 
-        if ($args->command === 'test-email' || $args->command === 'projects' || $args->command === 'doctor') {
+        if (in_array($args->command, self::QUIET_COMMANDS, true)) {
             return $code;
         }
 
@@ -186,6 +192,8 @@ final class Application
             'projects'     => new ProjectsCommand(),
             'run'          => new InteractiveCommand(),
             'doctor'       => new DoctorCommand($this->version()),
+            'status'       => new StatusCommand(RunLog::default()),
+            'shell-hook'   => new ShellHookCommand(RunLog::default()),
         ];
 
         if ($mailer !== null) {
@@ -223,6 +231,12 @@ final class Application
             throw new UsageException('--min-severity must be one of: ' . implode(', ', Config::SEVERITIES) . '.');
         }
 
+        foreach (['brief', 'history'] as $option) {
+            if ($args->has($option) && $args->command !== 'status') {
+                throw new UsageException("--{$option} can only be used with status.");
+            }
+        }
+
         if ($args->has('names') && $args->command !== 'projects') {
             throw new UsageException('--names can only be used with projects.');
         }
@@ -252,6 +266,9 @@ final class Application
           test-email       Send a test email using the email settings
           projects         List discovered projects
           doctor           Check the installation and settings
+          status           Result of the last audit run (--brief, --history)
+          shell-hook       Bash code that shows it in the terminal:
+                           eval "\$(composer-audit shell-hook)" in ~/.bashrc
           version          Show the version
 
           (Legacy flags also work: --fast-audit, --fast-update, --outdated,

@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.4.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.5.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -76,6 +76,20 @@ Check the installation and settings: PHP, composer, other tools,
 configuration, per\-project PHP, e\-mail, the Laravel calendar cache and
 scheduled runs. Changes nothing.
 .TP
+.B status
+Show the result of the last
+.B audit
+run from the run log, without scanning: projects with vulnerabilities,
+with updates and those that could not be checked. With
+.BR \-\-brief ,
+a few lines (used by the shell hook); with
+.BR \-\-history ,
+the last 20 runs. Exits with 1 if the last run found vulnerabilities.
+.TP
+.B shell\-hook
+Print the bash code that shows the last result in the terminal; see
+.BR "TERMINAL NOTIFICATIONS" .
+.TP
 .B version
 Show the version.
 .PP
@@ -143,6 +157,14 @@ send an e\-mail only when a vulnerability appears that was not there in the
 previous run. The e\-mail starts with the new and the resolved
 vulnerabilities, followed by the full report. See
 .BR "NEW VULNERABILITIES ONLY" .
+.TP
+.B \-\-brief
+.BR status :
+a short summary.
+.TP
+.B \-\-history
+.BR status :
+the last 20 runs.
 .TP
 .BI \-\-min\-severity " LEVEL"
 .BR audit :
@@ -354,7 +376,7 @@ The package installs a systemd timer template that is not enabled by
 default.
 To run
 .B composer\-audit audit \-\-notify\-new
-every day at about 07:00 as user
+every 3 hours as user
 .IR deploy ,
 with that user's settings and e\-mail configuration:
 .PP
@@ -394,12 +416,46 @@ sudo systemctl edit composer\-audit@deploy.timer
 
 [Timer]
 OnCalendar=
-OnCalendar=Mon *\-*\-* 08:00:00
+OnCalendar=*\-*\-* 07:00:00
 .fi
 .RE
 .PP
 To stop:
 .BR "sudo systemctl disable \-\-now composer\-audit@deploy.timer" .
+.SH TERMINAL NOTIFICATIONS
+Every
+.B audit
+run adds a line to the run log. The shell hook shows the last result when a
+terminal opens, and again at the next prompt after a new run has finished
+(after any command, a
+.BR cd ,
+or an empty Enter). It does not print while the shell waits for input.
+To enable it, add this line to
+.IR ~/.bashrc :
+.PP
+.RS
+.nf
+eval "$(composer\-audit shell\-hook)"
+.fi
+.RE
+.PP
+Together with the timer, for the favorites every 3 hours plus an e\-mail for
+new vulnerabilities:
+.PP
+.RS
+.nf
+sudo systemctl edit composer\-audit@$USER.service
+
+[Service]
+Environment="COMPOSER_AUDIT_ARGS=audit \-\-favorites \-\-notify\-new"
+.fi
+.RE
+.PP
+The log is per user: the hook shows the runs of the user it runs as, so
+enable the timer for the same user you log in as.
+At each prompt the hook only compares the log's modification time;
+.B composer\-audit
+is started only when it has changed.
 .SH FILES
 .TP
 .I /etc/composer\-audit/config.ini
@@ -418,6 +474,14 @@ Cached Laravel support calendar.
 Vulnerabilities seen in the previous
 .B audit \-\-notify\-new
 run.
+.TP
+.I ~/.local/state/composer\-audit/audit.log
+Run log: one line per
+.B audit
+run (read by
+.B status
+and the shell hook). Over 1 MB it is moved to
+.IR audit.log.1 .
 .TP
 .I /usr/lib/systemd/system/composer\-audit@.service
 .TQ
@@ -491,7 +555,7 @@ found:
 .RE
 .PP
 Count only high and critical advisories, and send an e\-mail only when a new
-one appears (for a daily cron job or timer):
+one appears (for a cron job or timer):
 .PP
 .RS
 .B composer\-audit audit \-\-quiet \-\-min\-severity high \-\-notify\-new

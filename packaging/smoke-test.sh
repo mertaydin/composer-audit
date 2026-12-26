@@ -52,8 +52,9 @@ cat > "$WORK/calendar.json" <<'JSON'
 ]}}
 JSON
 
-# Keep the calendar cache out of the real home directory
-export XDG_CACHE_HOME="$WORK/cache"
+# Keep the calendar cache, the run log and the --notify-new state out of the
+# real home directory
+export XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state"
 
 cat > "$WORK/config.ini" <<INI
 base_dir = $WORK/projects
@@ -128,6 +129,9 @@ grep -qx "small" "$WORK/names.log" || fail "projects --names: 'small' not listed
 "$BIN" update-check --notify-new > "$WORK/notify-new-usage.log" 2>&1
 [[ $? -eq 2 ]] || fail "--notify-new outside audit did not return 2" "$WORK/notify-new-usage.log"
 
+"$BIN" audit --brief > "$WORK/brief-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--brief outside status did not return 2" "$WORK/brief-usage.log"
+
 "$BIN" audit --names > "$WORK/names-usage.log" 2>&1
 [[ $? -eq 2 ]] || fail "--names outside projects did not return 2" "$WORK/names-usage.log"
 
@@ -186,6 +190,14 @@ if (cd "$WORK/vuln/psr7" && COMPOSER_NO_SECURITY_BLOCKING=1 composer update --no
 else
     fail "composer update (vulnerable sample project)" "$WORK/setup-vuln.log"
 fi
+
+# Run log, status and the shell hook (the audit runs above wrote the log)
+"$BIN" --no-color status --brief > "$WORK/status.log" 2>&1
+grep -q "composer-audit · " "$WORK/status.log" || fail "status --brief: no summary of the last run" "$WORK/status.log"
+check status         status
+check status-history status --history
+"$BIN" shell-hook > "$WORK/hook.sh" 2>&1 && bash -n "$WORK/hook.sh" \
+    || fail "shell-hook: not valid bash" "$WORK/hook.sh"
 
 # Invalid usage must return 2
 "$BIN" audit --only x --favorites > "$WORK/usage.log" 2>&1
