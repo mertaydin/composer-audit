@@ -187,3 +187,30 @@ Description: composer audit and update checks across many PHP projects
  composer 2.4 or later must be on PATH (verify with composer-audit
  doctor).
 
+Package: composer-audit
+Architecture: all
+Version: 0.6.0
+Priority: optional
+Section: devel
+Maintainer: Mert Aydin <mertaydin5@gmail.com>
+Installed-Size: 616
+Depends: php-cli | php8.1-cli | php8.2-cli | php8.3-cli | php8.4-cli
+Recommends: git, curl
+Suggests: npm, default-mta | mail-transport-agent
+Filename: pool/main/c/composer-audit/composer-audit_0.6.0_all.deb
+Size: 79768
+MD5sum: c58d3d8f19ee5edeeef91d7f1bb34294
+SHA1: afc65d1c88d65499fca326edde2b9051e97c76f1
+SHA256: a5dd1369ced41b4bca836525b44b8985158094a66857161d01fedd5afbba6bfa
+SHA512: b7464841fe29548a8b096b0f28fde66c55ee6b673b639e7f6d6a0cfc64ab32bd92fe88117d54c4bcbb6a883de3ce3acb04b7b1274342d9bfee13bdf23ee236ce
+Description: composer audit and update checks across many PHP projects
+ composer-audit runs composer audit, npm audit, update checks, outdated
+ packages, Laravel support status and PHP compatibility checks in
+ parallel across every PHP project in a directory; shows the results as
+ a table or as tiles, and can write reports and send e-mail.
+ .
+ composer itself is not a dependency of this package: the composer
+ version in the Ubuntu archive (2.2 on 22.04) lacks 'composer audit'.
+ composer 2.4 or later must be on PATH (verify with composer-audit
+ doctor).
+
