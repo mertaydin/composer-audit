@@ -1,3 +1,16 @@
+composer-audit (0.4.0) unstable; urgency=medium
+
+  * audit: [ignore] section to mute known advisories until a date; expired
+    entries count again and are reported.
+  * audit: severity threshold (min_severity setting, --min-severity).
+  * audit --notify-new: e-mail only when a vulnerability is new since the
+    previous run, listing new and resolved ones. State is kept in
+    ~/.local/state/composer-audit/audit-state.json.
+  * systemd unit: the default run is now "audit --notify-new".
+  * doctor: audit filters and state file section.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sat, 26 Dec 2026 10:00:00 +0300
+
 composer-audit (0.3.0) unstable; urgency=medium
 
   * bash completion for commands, options, directories, files and project

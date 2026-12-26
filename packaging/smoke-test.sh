@@ -125,6 +125,9 @@ fi
 grep -qx "small" "$WORK/names.log" || fail "projects --names: 'small' not listed" "$WORK/names.log"
 ! grep -q "[║★]" "$WORK/names.log" || fail "projects --names: output is not a plain list" "$WORK/names.log"
 
+"$BIN" update-check --notify-new > "$WORK/notify-new-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--notify-new outside audit did not return 2" "$WORK/notify-new-usage.log"
+
 "$BIN" audit --names > "$WORK/names-usage.log" 2>&1
 [[ $? -eq 2 ]] || fail "--names outside projects did not return 2" "$WORK/names-usage.log"
 
@@ -134,6 +137,55 @@ done
 
 php -r 'json_decode(file_get_contents($argv[1]), flags: JSON_THROW_ON_ERROR);' "$WORK/report.json" \
     > "$WORK/json.log" 2>&1 || fail "report.json is not valid JSON" "$WORK/json.log"
+
+# Ignore list, severity threshold and --notify-new, on a project with a known
+# vulnerable package (guzzlehttp/psr7 1.8.2; the advisory DB is online, so the
+# number of advisories can change, but CVE-2022-24775 stays)
+mkdir -p "$WORK/vuln/psr7" "$WORK/state" "$WORK/bin" "$WORK/mail"
+echo '{"require":{"guzzlehttp/psr7":"1.8.2"}}' > "$WORK/vuln/psr7/composer.json"
+
+# Composer 2.9+ refuses packages with advisories unless told otherwise (the
+# variable is ignored by older versions)
+if (cd "$WORK/vuln/psr7" && COMPOSER_NO_SECURITY_BLOCKING=1 composer update --no-interaction --no-progress) \
+        > "$WORK/setup-vuln.log" 2>&1; then
+
+    # Fake sendmail: the e-mail goes to a file
+    printf '#!/bin/sh\ncat > "%s/mail/$(date +%%s%%N).eml"\n' "$WORK" > "$WORK/bin/sendmail"
+    chmod +x "$WORK/bin/sendmail"
+
+    vuln() {
+        local name="$1" want="$2"; shift 2
+        local code=0
+        # (COMPOSER_NO_SECURITY_BLOCKING: the update check would fail on the pinned version)
+        PATH="$WORK/bin:$PATH" XDG_STATE_HOME="$WORK/state" COMPOSER_NO_SECURITY_BLOCKING=1 \
+            "$BIN" --config "$WORK/vuln.ini" --no-color --no-npm audit "$@" > "$WORK/$name.log" 2>&1 || code=$?
+        [[ "$code" == "$want" ]] && echo "✓ $name: exit code $code" || fail "$name: exit code $code, expected $want" "$WORK/$name.log"
+    }
+    mails() { ls "$WORK/mail" | wc -l; }
+
+    printf 'base_dir = %s/vuln\n' "$WORK" > "$WORK/vuln.ini"
+    vuln vuln-found 1 --report "$WORK/vuln-found.json"
+
+    # Every advisory ID from the report (the screen shows only a few per package)
+    IDS="$(grep -o 'CVE-[0-9]*-[0-9]*\|GHSA-[a-z0-9-]*' "$WORK/vuln-found.json" | sort -u)"
+    { printf 'base_dir = %s/vuln\n[ignore]\n' "$WORK"; for ID in $IDS; do echo "$ID = 2099-12-31"; done; } > "$WORK/vuln.ini"
+    vuln vuln-ignored 0
+    grep -q "muted" "$WORK/vuln-ignored.log" || fail "ignore list: no muted advisories" "$WORK/vuln-ignored.log"
+
+    printf 'base_dir = %s/vuln\n[ignore]\nCVE-2022-24775 = 2000-01-01\n' "$WORK" > "$WORK/vuln.ini"
+    vuln vuln-expired 1
+    grep -q "counted again" "$WORK/vuln-expired.log" || fail "ignore list: expired entry not reported" "$WORK/vuln-expired.log"
+
+    printf 'base_dir = %s/vuln\n' "$WORK" > "$WORK/vuln.ini"
+    vuln vuln-threshold 0 --min-severity critical
+
+    vuln vuln-notify-first 1 --notify-new --notify-email test@example.invalid
+    (( $(mails) == 1 )) || fail "--notify-new: first run sent $(mails) e-mails, expected 1" "$WORK/vuln-notify-first.log"
+    vuln vuln-notify-again 1 --notify-new --notify-email test@example.invalid
+    (( $(mails) == 1 )) || fail "--notify-new: e-mail sent again for known vulnerabilities" "$WORK/vuln-notify-again.log"
+else
+    fail "composer update (vulnerable sample project)" "$WORK/setup-vuln.log"
+fi
 
 # Invalid usage must return 2
 "$BIN" audit --only x --favorites > "$WORK/usage.log" 2>&1

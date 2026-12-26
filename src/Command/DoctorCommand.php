@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Command;
 
+use ComposerAudit\Audit\AuditState;
+use ComposerAudit\Audit\Severity;
 use ComposerAudit\Cli\Args;
 use ComposerAudit\Cli\Frame;
 use ComposerAudit\Cli\Output;
@@ -43,6 +45,7 @@ final class DoctorCommand implements Command
         $this->checkTools();
         $this->checkPhpSwitch($config);
         $this->checkMail();
+        $this->checkAdvisoryFilters($config);
         $this->checkLaravelCalendar($config);
         $this->checkSchedule();
 
@@ -257,6 +260,35 @@ final class DoctorCommand implements Command
         $sendmail !== null
             ? $this->ok('sendmail', $sendmail)
             : $this->warn('sendmail', 'not found and SMTP_URL is not set; e-mail cannot be sent');
+    }
+
+    private function checkAdvisoryFilters(Config $config): void
+    {
+        $this->section('Audit filters and --notify-new');
+
+        $min = $config->minSeverity();
+        $this->info('min_severity', $min !== '' ? Severity::label($min) . ' (lower severities are muted)' : 'not set (every advisory counts)');
+
+        $ignores = $config->ignores();
+        $today = date('Y-m-d');
+        $expired = array_filter($ignores, static fn (string $until) => $until !== '' && $until < $today);
+        $endless = array_filter($ignores, static fn (string $until) => $until === '');
+
+        if ($ignores === []) {
+            $this->info('[ignore]', 'empty');
+        } else {
+            $this->ok('[ignore]', count($ignores) . ' entries'
+                . ($endless !== [] ? ', ' . count($endless) . ' without an end date' : ''));
+        }
+
+        foreach ($expired as $id => $until) {
+            $this->warn('Expired', "{$id} (until {$until}): counted again; extend or remove it");
+        }
+
+        $file = AuditState::file();
+        is_file($file)
+            ? $this->ok('State file', $file . ' (updated ' . date('d.m.Y H:i', (int) filemtime($file)) . ')')
+            : $this->info('State file', 'none yet; written by the first audit --notify-new run');
     }
 
     private function checkLaravelCalendar(Config $config): void

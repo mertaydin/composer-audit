@@ -26,6 +26,8 @@ final class Args
         'notify'        => [null, false, false],
         'notify-email'  => [null, true,  false],
         'notify-always' => [null, false, false],
+        'notify-new'    => [null, false, false],
+        'min-severity'  => [null, true,  false],
         'no-npm'        => [null, false, false],
         'yes'           => ['y',  false, false],
         'quiet'         => ['q',  false, false],

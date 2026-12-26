@@ -76,6 +76,8 @@ Reports and e-mail (all scan commands and `run`):
 ```bash
 composer-audit audit --report ~/reports/audit-{date}.md      # .md / .csv / .json
 composer-audit audit --quiet --notify                        # e-mail if issues are found
+composer-audit audit --quiet --notify-new                    # e-mail only for new vulnerabilities
+composer-audit audit --min-severity high                     # count only high and critical
 composer-audit outdated --notify-email a@x.com,b@x.com --notify-always
 composer-audit test-email                                    # test the e-mail setup
 ```
@@ -97,6 +99,24 @@ always require manual confirmation.
 
 Exit codes: `0` no issues, `1` issues found, `2` some projects could not be
 checked, or a usage error.
+
+### Muting advisories and new-only e-mail (audit)
+
+- **Ignore list:** known advisories go into an `[ignore]` section, each until a
+  date. They are shown as "muted" and do not count; after the date they count
+  again and `audit` says so (`doctor` lists expired entries too).
+- **Severity threshold:** `--min-severity high` (or `min_severity = high` in the
+  config) mutes low and moderate advisories. Advisories without a severity
+  always count.
+- **New vulnerabilities only:** with `--notify-new` an e-mail is sent only when
+  a vulnerability appears that the previous run did not have; it lists the new
+  and the resolved ones. The previous run is remembered in
+  `~/.local/state/composer-audit/audit-state.json`, per project: `--only` runs
+  do not reset the others, and a failed e-mail is retried on the next run.
+
+Muted advisories are listed in the `--report` file as `IGNORED` or
+`BELOW MIN SEVERITY`. The screen output and the exit code are never affected
+by `--notify-new`.
 
 Full reference: `man composer-audit`.
 
@@ -124,7 +144,7 @@ composer-audit does not need root; running it as your own user is preferred.
 
 The package ships a systemd timer template; it is not enabled by default.
 To scan every day at about 07:00 as user `deploy` and send an e-mail when
-issues are found (using that user's `config.ini` and `mail.conf`):
+a new vulnerability appears (using that user's `config.ini` and `mail.conf`):
 
 ```bash
 sudo systemctl enable --now composer-audit@deploy.timer
@@ -132,12 +152,14 @@ systemctl list-timers 'composer-audit@*'
 journalctl -u composer-audit@deploy.service        # output of the runs
 ```
 
-The default run is `composer-audit audit --notify`. To change it:
+The default run is `composer-audit audit --notify-new`. To change it, e.g.
+for an e-mail on every run that finds something (`--notify`) or only for high
+and critical advisories:
 
 ```bash
 sudo systemctl edit composer-audit@deploy.service
 # [Service]
-# Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify"
+# Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify-new --min-severity high"
 ```
 
 To change the time, `sudo systemctl edit composer-audit@deploy.timer` and set
@@ -162,10 +184,17 @@ base_dir  = ~/Code
 favorites = api, panel, web
 jobs      = 8
 
+; audit: low and moderate advisories do not count
+min_severity = high
+
 ; composer runs with this PHP for these projects
 [project_php]
 legacy-project = 8.1
 new-project    = 8.4
+
+; audit: known advisories, ignored until the given day
+[ignore]
+CVE-2024-12345 = 2027-03-31
 ```
 
 With `php_switch = true`, the system PHP is also switched temporarily
@@ -231,8 +260,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.3.0_all.deb
-sudo apt install ./dist/composer-audit_0.3.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.4.0_all.deb
+sudo apt install ./dist/composer-audit_0.4.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -294,9 +323,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.3.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.3.0"
-git tag v0.3.0
+echo 0.4.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.4.0"
+git tag v0.4.0
 git push && git push --tags
 ```
 
@@ -320,14 +349,14 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.3.0 "Description of changes"      # new changelog entry
+dch -v 0.4.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.3.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.4.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 

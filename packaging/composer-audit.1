@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.3.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.4.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -137,6 +137,24 @@ Send the e\-mail to these address(es) instead.
 .B \-\-notify\-always
 Send an e\-mail even if no issues are found.
 .TP
+.B \-\-notify\-new
+.BR audit :
+send an e\-mail only when a vulnerability appears that was not there in the
+previous run. The e\-mail starts with the new and the resolved
+vulnerabilities, followed by the full report. See
+.BR "NEW VULNERABILITIES ONLY" .
+.TP
+.BI \-\-min\-severity " LEVEL"
+.BR audit :
+count only advisories of this severity or higher:
+.BR low ,
+.BR moderate " (or " medium ),
+.BR high ,
+.BR critical .
+Overrides the
+.B min_severity
+setting. Lower ones are shown as muted.
+.TP
 .B \-\-no\-npm
 Skip
 .BR "npm audit" .
@@ -214,6 +232,12 @@ endoflife.date API). A
 .B file://
 URL or a path is also accepted. Empty disables downloads.
 .TP
+.B min_severity
+.BR audit :
+advisories below this severity are muted (shown, but they do not affect
+the exit code or the e\-mail). Advisories without a severity always count.
+Empty (default): every advisory counts.
+.TP
 .B [project_php]
 Section of
 .IB project " = " version
@@ -221,6 +245,56 @@ lines for projects that need a different PHP, e.g.
 .BR "legacy\-app = 8.1"
 .RI ( /usr/bin/php8.1 )
 or a full path to a PHP binary.
+.TP
+.B [ignore]
+Section of
+.IB advisory\-id " = " date
+lines: advisories that are known and accepted, such as one that does not
+affect the project or cannot be fixed yet. The ID is the CVE or GHSA shown by
+.B audit
+(case does not matter); the date is the last day it is ignored, as
+.IR YYYY\-MM\-DD .
+After that day the advisory counts again and
+.B audit
+says so. An empty date ignores it with no end, which is not recommended.
+.PP
+.RS
+.nf
+[ignore]
+CVE\-2024\-12345 = 2027\-03\-31
+GHSA\-abcd\-efgh\-ijkl = 2027\-01\-15
+.fi
+.RE
+.PP
+Ignored advisories are listed as
+.B IGNORED
+in the
+.B \-\-report
+file. An npm package that is only vulnerable through ignored packages is
+muted as well.
+.SH NEW VULNERABILITIES ONLY
+With
+.BR \-\-notify ,
+every run that finds a vulnerability sends an e\-mail, so an open issue is
+reported again every day.
+.B \-\-notify\-new
+instead remembers the vulnerabilities of the previous run in
+.I ~/.local/state/composer\-audit/audit\-state.json
+and sends an e\-mail only when there is a new one. The screen output and the
+exit status are not affected.
+.PP
+The state is kept per base directory and per project: a run with
+.B \-\-only
+or
+.B \-\-favorites
+updates only the projects it scanned, and a project whose check failed keeps
+what was known about it. If the e\-mail cannot be sent, the state is not
+saved, so the next run reports the same vulnerabilities again. The first run
+reports every open vulnerability. To start over, delete the file.
+.PP
+With
+.BR \-\-notify\-always ,
+an e\-mail is sent on every run, with the changes at the top.
 .SH E\-MAIL
 E\-mail settings are kept in
 .IR ~/.config/composer\-audit/mail.conf ,
@@ -279,7 +353,7 @@ of life.
 The package installs a systemd timer template that is not enabled by
 default.
 To run
-.B composer\-audit audit \-\-notify
+.B composer\-audit audit \-\-notify\-new
 every day at about 07:00 as user
 .IR deploy ,
 with that user's settings and e\-mail configuration:
@@ -306,7 +380,7 @@ To change what runs, override
 sudo systemctl edit composer\-audit@deploy.service
 
 [Service]
-Environment="COMPOSER_AUDIT_ARGS=audit \-\-favorites \-\-notify"
+Environment="COMPOSER_AUDIT_ARGS=audit \-\-favorites \-\-notify\-new \-\-min\-severity high"
 .fi
 .RE
 .PP
@@ -340,6 +414,11 @@ E\-mail settings.
 .I ~/.cache/composer\-audit/laravel\-calendar.json
 Cached Laravel support calendar.
 .TP
+.I ~/.local/state/composer\-audit/audit\-state.json
+Vulnerabilities seen in the previous
+.B audit \-\-notify\-new
+run.
+.TP
 .I /usr/lib/systemd/system/composer\-audit@.service
 .TQ
 .I /usr/lib/systemd/system/composer\-audit@.timer
@@ -366,6 +445,11 @@ when set.
 .B XDG_CACHE_HOME
 Used instead of
 .I ~/.cache
+when set.
+.TP
+.B XDG_STATE_HOME
+Used instead of
+.I ~/.local/state
 when set.
 .TP
 .B NO_COLOR
@@ -404,6 +488,13 @@ found:
 .PP
 .RS
 .B composer\-audit audit \-\-favorites \-\-report audit\-{date}.json \-\-notify
+.RE
+.PP
+Count only high and critical advisories, and send an e\-mail only when a new
+one appears (for a daily cron job or timer):
+.PP
+.RS
+.B composer\-audit audit \-\-quiet \-\-min\-severity high \-\-notify\-new
 .RE
 .PP
 Interactive updates for two projects:

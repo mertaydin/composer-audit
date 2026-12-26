@@ -24,6 +24,17 @@ final class Report
     public int $alertCount = 0;
     public string $alertText = '';
 
+    /**
+     * audit: counted vulnerabilities per scanned project, for --notify-new.
+     * complete = every check of the project finished.
+     *
+     * @var array<string, array{complete: bool, found: array<string, string>}> project => [complete, key => label]
+     */
+    public array $vulnerabilities = [];
+
+    /** Whether the command fills $vulnerabilities (only audit does) */
+    public bool $tracksVulnerabilities = false;
+
     public readonly float $startedAt;
 
     public function __construct()

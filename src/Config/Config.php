@@ -26,8 +26,11 @@ use ComposerAudit\Laravel\SupportCalendar;
  *   [project_php]
  *   OldProject = 8.4                   ; or a full path: /usr/bin/php8.4
  *
+ *   [ignore]
+ *   CVE-2024-1234 = 2027-03-01         ; advisory ID = ignored until (empty: no end)
+ *
  * Plain keys are replaced as a whole (favorites are not merged, they are replaced);
- * [project_php] is merged per project.
+ * [project_php] and [ignore] are merged per entry.
  *
  * Values are converted by hand rather than with PHP's "typed" scanner: that scanner
  * turns 8.10 into the number 8.1.
@@ -46,11 +49,19 @@ final class Config
         'jobs'            => 4,
         'detail_max'      => 30,
         'laravel_calendar_url' => SupportCalendar::DEFAULT_URL,
+        'min_severity'    => '',
+        'ignore'          => [],
     ];
+
+    /** Accepted min_severity / --min-severity values */
+    public const SEVERITIES = ['low', 'moderate', 'medium', 'high', 'critical'];
+
+    /** Sections merged per entry across config files */
+    private const SECTIONS = ['project_php', 'ignore'];
 
     private const INTS = ['timeout', 'jobs', 'detail_max'];
     private const BOOLS = ['php_switch'];
-    private const STRINGS = ['base_dir', 'php_switch_back', 'laravel_calendar_url'];
+    private const STRINGS = ['base_dir', 'php_switch_back', 'laravel_calendar_url', 'min_severity'];
 
     /**
      * @param array<string, mixed> $data
@@ -86,7 +97,7 @@ final class Config
 
         foreach ($files as $file) {
             foreach (self::parse($file) as $key => $value) {
-                $data[$key] = $key === 'project_php' ? array_replace($data[$key], $value) : $value;
+                $data[$key] = in_array($key, self::SECTIONS, true) ? array_replace($data[$key], $value) : $value;
             }
         }
 
@@ -148,6 +159,25 @@ final class Config
                 continue;
             }
 
+            if ($key === 'ignore') {
+
+                is_array($value) || $fail('[ignore] must be a section');
+
+                $out['ignore'] = [];
+
+                foreach ($value as $id => $until) {
+                    $id = strtoupper(trim((string) $id));
+                    $until = self::unquote(trim((string) $until));
+                    $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $until);
+
+                    ($until === '' || ($date !== false && $date->format('Y-m-d') === $until))
+                        || $fail("[ignore] {$id} = {$until}: must be a date (YYYY-MM-DD) or empty");
+                    $out['ignore'][$id] = $until;
+                }
+
+                continue;
+            }
+
             if ($key === 'favorites') {
                 $items = is_array($value) ? $value : explode(',', (string) $value);
                 $items = array_map(static fn ($v) => self::unquote(trim((string) $v)), $items);
@@ -171,6 +201,11 @@ final class Config
                 $bool === null && $fail("{$key} must be true/false");
                 $out[$key] = $bool;
             } elseif (in_array($key, self::STRINGS, true)) {
+                if ($key === 'min_severity') {
+                    $value = strtolower($value);
+                    ($value === '' || in_array($value, self::SEVERITIES, true))
+                        || $fail('min_severity must be one of: ' . implode(', ', self::SEVERITIES));
+                }
                 $out[$key] = $value;
             }
         }
@@ -243,6 +278,18 @@ final class Config
     public function detailMax(): int
     {
         return $this->data['detail_max'];
+    }
+
+    /** audit: advisories below this severity are not counted; empty: all are counted. */
+    public function minSeverity(): string
+    {
+        return $this->data['min_severity'];
+    }
+
+    /** @return array<string, string> advisory ID (upper case) => ignored until (YYYY-MM-DD, '' = no end) */
+    public function ignores(): array
+    {
+        return $this->data['ignore'];
     }
 
     /** Where the Laravel support calendar is downloaded from; empty: never download. */

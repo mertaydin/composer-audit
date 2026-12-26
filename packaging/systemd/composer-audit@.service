@@ -7,7 +7,10 @@
 #
 #   sudo systemctl edit composer-audit@USER.service
 #     [Service]
-#     Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify"
+#     Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify-new --min-severity high"
+#
+# --notify-new: an e-mail only when a vulnerability appears that the previous
+# run did not have (--notify: every run that finds one).
 #
 # See composer-audit(1), section SCHEDULED RUNS.
 
@@ -21,7 +24,7 @@ After=network-online.target
 Type=oneshot
 User=%i
 WorkingDirectory=~
-Environment="COMPOSER_AUDIT_ARGS=audit --notify"
+Environment="COMPOSER_AUDIT_ARGS=audit --notify-new"
 # Unbraced $VAR: systemd splits the value into separate arguments (no shell)
 ExecStart=/usr/bin/composer-audit --no-color $COMPOSER_AUDIT_ARGS
 # 1 = issues found (reported by e-mail), not a failure of the unit

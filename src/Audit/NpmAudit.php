@@ -87,6 +87,7 @@ final class NpmAudit
                     'Via dependency: ' . implode(', ', $deps),
                     Json::text($v['range'] ?? ''),
                     '',
+                    array_values(array_map('strval', $deps)),
                 );
             }
         }

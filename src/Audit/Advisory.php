@@ -15,6 +15,14 @@ final class Advisory
         public readonly string $title,
         public readonly string $affected,
         public readonly string $link,
+        /** npm: packages this one is vulnerable through (no advisory of its own) */
+        public readonly array $via = [],
     ) {
+    }
+
+    /** Identity used for the ignore list and to recognise an advisory between runs. */
+    public function key(): string
+    {
+        return $this->source . '|' . $this->package . '|' . ($this->id !== '-' ? $this->id : 'via');
     }
 }

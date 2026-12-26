@@ -80,6 +80,38 @@ final class ReportWriter
         return $md;
     }
 
+    /**
+     * --notify-new: what changed since the previous run (top of the email).
+     *
+     * @param array{new: list<array{0: string, 1: string}>, resolved: list<array{0: string, 1: string}>, known: int} $diff
+     */
+    public function changes(array $diff): string
+    {
+        $md = "# Changes since the previous run\n\n";
+
+        $list = static function (string $title, array $items) use (&$md): void {
+            if ($items === []) {
+                return;
+            }
+            $md .= "## {$title}\n\n";
+            foreach ($items as [$project, $label]) {
+                $md .= "- **{$project}**: {$label}\n";
+            }
+            $md .= "\n";
+        };
+
+        $list('New vulnerabilities (' . count($diff['new']) . ')', $diff['new']);
+        $list('Resolved (' . count($diff['resolved']) . ')', $diff['resolved']);
+
+        if ($diff['new'] === [] && $diff['resolved'] === []) {
+            $md .= "No changes.\n\n";
+        }
+
+        $md .= "Still open from earlier runs: {$diff['known']}\n";
+
+        return $md;
+    }
+
     private function csv(Report $r): string
     {
         $cell = static fn (string $s): string => '"' . str_replace('"', '""', $s) . '"';

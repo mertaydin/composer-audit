@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ComposerAudit;
 
+use ComposerAudit\Audit\AuditState;
 use ComposerAudit\Cli\Args;
 use ComposerAudit\Cli\Output;
 use ComposerAudit\Cli\UsageException;
@@ -79,7 +80,8 @@ final class Application
             }
         }
 
-        $notify = $args->has('notify') || $args->value('notify-email') !== null || $args->has('notify-always');
+        $notify = $args->has('notify') || $args->value('notify-email') !== null
+            || $args->has('notify-always') || $args->has('notify-new');
         $mailer = null;
 
         if ($notify || $args->command === 'test-email') {
@@ -114,7 +116,9 @@ final class Application
                 : $out->error("Could not write report: {$reportFile}");
         }
 
-        if ($notify && $mailer !== null) {
+        if ($notify && $mailer !== null && $args->has('notify-new')) {
+            $this->notifyNew($config, $report, $writer, $mailer, $out, $args->has('notify-always'));
+        } elseif ($notify && $mailer !== null) {
             $host = gethostname() ?: 'localhost';
 
             if ($report->alertCount > 0) {
@@ -127,6 +131,47 @@ final class Application
         }
 
         return $code;
+    }
+
+    /**
+     * --notify-new: email only when a vulnerability appears that the previous
+     * run did not have. The state is saved after the email went out (or when
+     * none was needed), so a failed email is retried on the next run.
+     */
+    private function notifyNew(Config $config, Report $report, ReportWriter $writer, Mailer $mailer, Output $out, bool $always): void
+    {
+        if (!$report->tracksVulnerabilities) {
+            return;     // the scan did not run (e.g. no projects)
+        }
+
+        $host = gethostname() ?: 'localhost';
+        $base = $config->baseDir();
+        $state = AuditState::load();
+        $diff = $state->diff($base, $report->vulnerabilities);
+        $new = count($diff['new']);
+        $sent = true;
+
+        if ($new > 0) {
+            $subject = "[Composer Audit] {$new} new " . ($new === 1 ? 'vulnerability' : 'vulnerabilities') . " – {$host}";
+            $sent = $mailer->send($subject, $writer->changes($diff) . "\n" . $writer->markdown($report));
+        } elseif ($always) {
+            $sent = $mailer->send("[Composer Audit] {$report->mode}: no new vulnerabilities – {$host}",
+                $writer->changes($diff) . "\n" . $writer->markdown($report));
+        } else {
+            $known = $diff['known'] > 0 ? " ({$diff['known']} known)" : '';
+            $out->colored('gray', "- Notification: no new vulnerabilities{$known}, no email sent.");
+        }
+
+        if (!$sent) {
+            $out->colored('yellow', '! State not saved: the new vulnerabilities will be reported again on the next run.');
+            return;
+        }
+
+        $state->update($base, $report->vulnerabilities);
+
+        if (!$state->save()) {
+            $out->error('Could not save the state file: ' . AuditState::file());
+        }
     }
 
     /** @return array<string, Command> */
@@ -164,6 +209,18 @@ final class Application
 
         if ($args->has('square') && !in_array($args->command, self::SQUARE_COMMANDS, true)) {
             throw new UsageException('--square can only be used with ' . implode(', ', self::SQUARE_COMMANDS) . '.');
+        }
+
+        foreach (['notify-new', 'min-severity'] as $option) {
+            if ($args->has($option) && $args->command !== 'audit') {
+                throw new UsageException("--{$option} can only be used with audit.");
+            }
+        }
+
+        $min = $args->value('min-severity');
+
+        if ($min !== null && !in_array(strtolower($min), Config::SEVERITIES, true)) {
+            throw new UsageException('--min-severity must be one of: ' . implode(', ', Config::SEVERITIES) . '.');
         }
 
         if ($args->has('names') && $args->command !== 'projects') {
@@ -211,6 +268,10 @@ final class Application
           --notify             Send an email if issues are found
           --notify-email ADDR  Send an email to these address(es) if issues are found
           --notify-always      Send an email even if there are no issues
+          --notify-new         audit: email only for vulnerabilities that are new
+                               since the previous run
+          --min-severity LVL   audit: count only advisories of this severity or
+                               higher (low, moderate, high, critical)
           --no-npm             Skip npm audit
           --names              projects: print only the names, one per line
           -y, --yes            Answer "Y" in interactive mode (except commit/push)

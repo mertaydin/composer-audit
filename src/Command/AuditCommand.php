@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ComposerAudit\Command;
 
 use ComposerAudit\Audit\Advisory;
+use ComposerAudit\Audit\AdvisoryFilter;
 use ComposerAudit\Audit\ComposerAudit;
 use ComposerAudit\Audit\NpmAudit;
 use ComposerAudit\Audit\Severity;
@@ -24,7 +25,8 @@ use ComposerAudit\Tools\ErrorSummary;
  *   npm audit --package-lock-only      (if package-lock.json exists)
  *
  * Exit code: 1 = vulnerabilities found, 2 = some could not be checked, 0 = clean.
- * Pending updates do not affect the exit code.
+ * Pending updates do not affect the exit code. Advisories in the [ignore] list
+ * or below min_severity are shown as "muted" and do not count.
  */
 final class AuditCommand extends ScanCommand
 {
@@ -33,6 +35,10 @@ final class AuditCommand extends ScanCommand
 
     private bool $skipNpm = false;
     private bool $npmInstalled = false;
+    private AdvisoryFilter $filter;
+
+    /** Muted advisories in this run */
+    private int $ignored = 0, $below = 0;
 
     // Counters: Pos = problem found, Neg = clean, Fail = could not be checked
     private int $cPos = 0, $cNeg = 0, $cFail = 0;
@@ -46,6 +52,8 @@ final class AuditCommand extends ScanCommand
     {
         $this->skipNpm = $this->args->has('no-npm');
         $this->npmInstalled = Process::which('npm') !== null;
+        $this->filter = AdvisoryFilter::fromConfig($this->config, $this->args->value('min-severity'));
+        $this->report->tracksVulnerabilities = true;
     }
 
     protected function title(): string
@@ -55,9 +63,13 @@ final class AuditCommand extends ScanCommand
 
     protected function mode(): string
     {
-        return $this->skipNpm
+        $mode = $this->skipNpm
             ? 'Fast audit (composer) + update check'
             : 'Fast audit (composer + npm) + update check';
+
+        $min = $this->filter->minSeverity();
+
+        return $min !== '' ? "{$mode}, min severity: {$min}" : $mode;
     }
 
     protected function tileSize(): array
@@ -135,6 +147,71 @@ final class AuditCommand extends ScanCommand
         }
 
         $this->addDetails($p, array_merge($cAdvisories, $nAdvisories));
+
+        // For --notify-new: what counts in this project, and whether every check finished
+        $found = [];
+
+        foreach (array_merge($cAdvisories, $nAdvisories) as $a) {
+            $found[$a->key()] = self::label($a);
+        }
+
+        $this->report->vulnerabilities[$p->name] = [
+            'complete' => $cState !== 'fail' && $nState !== 'fail',
+            'found'    => $found,
+        ];
+    }
+
+    /** One-line description of an advisory (email, state file) */
+    private static function label(Advisory $a): string
+    {
+        $sev = $a->severity !== '' ? ' [' . Severity::label($a->severity) . ']' : '';
+
+        return "{$a->source} › {$a->package}  {$a->id}{$sev}  {$a->title}";
+    }
+
+    /**
+     * Applies the ignore list and the severity threshold; muted advisories go
+     * to the report only.
+     *
+     * @param list<Advisory> $advisories
+     * @return array{0: list<Advisory>, 1: int} [counted, muted count]
+     */
+    private function filter(Project $p, array $advisories): array
+    {
+        $split = $this->filter->split($advisories);
+
+        foreach ($split['ignored'] as [$a, $reason]) {
+            $this->ignored++;
+            $this->report->add($p->name, "{$a->source}-audit", 'IGNORED', $a->package, "{$a->id} – {$reason}");
+        }
+
+        foreach ($split['below'] as $a) {
+            $this->below++;
+            $this->report->add($p->name, "{$a->source}-audit", 'BELOW MIN SEVERITY', $a->package,
+                "{$a->id} [" . Severity::label($a->severity) . "] – {$a->title}");
+        }
+
+        return [$split['counted'], count($split['ignored']) + count($split['below'])];
+    }
+
+    /** @param list<Advisory> $advisories */
+    private static function packageCount(array $advisories): int
+    {
+        return count(array_unique(array_map(static fn (Advisory $a) => $a->package, $advisories)));
+    }
+
+    /** @param list<Advisory> $advisories */
+    private static function topSeverity(array $advisories): string
+    {
+        $top = '';
+
+        foreach ($advisories as $a) {
+            if ($top === '' || Severity::rank($a->severity) > Severity::rank($top)) {
+                $top = $a->severity;
+            }
+        }
+
+        return $top !== '' ? Severity::label($top) : 'unknown';
     }
 
     /** Tiles: problem and error yellow, clean green, not applicable gray */
@@ -169,23 +246,30 @@ final class AuditCommand extends ScanCommand
             return ['fail', '! Error (below)', 'yellow', [], '! error'];
         }
 
-        $adv = count($audit->advisories);
+        [$counted, $muted] = $this->filter($p, $audit->advisories);
+        $adv = count($counted);
+        $pkg = self::packageCount($counted);
         $abn = count($audit->abandoned);
 
         if ($adv > 0) {
             $this->cPos++;
-            $this->report->add($p->name, 'composer-audit', 'VULNERABLE', '', "{$adv} advisories, {$audit->packageCount} packages");
-            $this->reportAdvisories($p, $audit->advisories);
-            return ['problem', "✗ {$adv} vuln/{$audit->packageCount} pkg", 'red', $audit->advisories,
-                "✗ {$adv} vuln/{$audit->packageCount} pkg"];
+            $this->report->add($p->name, 'composer-audit', 'VULNERABLE', '', "{$adv} advisories, {$pkg} packages"
+                . ($muted > 0 ? ", {$muted} muted" : ''));
+            $this->reportAdvisories($p, $counted);
+            return ['problem', "✗ {$adv} vuln/{$pkg} pkg", 'red', $counted, "✗ {$adv} vuln/{$pkg} pkg"];
         }
 
         $this->cNeg++;
-        $this->report->add($p->name, 'composer-audit', 'CLEAN', '', $abn > 0 ? "{$abn} abandoned packages" : '');
+        $this->report->add($p->name, 'composer-audit', 'CLEAN', '', implode(', ', array_filter([
+            $muted > 0 ? "{$muted} muted advisories" : '',
+            $abn > 0 ? "{$abn} abandoned packages" : '',
+        ])));
 
-        return $abn > 0
-            ? ['ok', "✓ OK, {$abn} abandoned", 'green', [], "✓ {$abn} abandoned"]
-            : ['ok', '✓ No vulns', 'green', [], '✓ no vulns'];
+        return match (true) {
+            $muted > 0 => ['ok', "✓ OK, {$muted} muted", 'green', [], "✓ {$muted} muted"],
+            $abn > 0   => ['ok', "✓ OK, {$abn} abandoned", 'green', [], "✓ {$abn} abandoned"],
+            default    => ['ok', '✓ No vulns', 'green', [], '✓ no vulns'],
+        };
     }
 
     /**
@@ -225,20 +309,24 @@ final class AuditCommand extends ScanCommand
             return ['fail', '! Error (below)', 'yellow', [], '! error'];
         }
 
-        if ($audit->total > 0) {
+        [$counted, $muted] = $this->filter($p, $audit->advisories);
+        $total = self::packageCount($counted);
+
+        if ($total > 0) {
+            $top = self::topSeverity($counted);
             $this->nPos++;
             $this->report->add($p->name, 'npm-audit', 'VULNERABLE', '',
-                "{$audit->total} vulnerable packages (critical: {$audit->critical}, high: {$audit->high}, "
-                . "moderate: {$audit->moderate}, low: {$audit->low})");
-            $this->reportAdvisories($p, $audit->advisories);
-            return ['problem', "✗ {$audit->total} pkg ({$audit->top()})", 'red', $audit->advisories,
-                "✗ {$audit->total} pkg, {$audit->top()}"];
+                "{$total} vulnerable packages (highest: {$top})" . ($muted > 0 ? ", {$muted} muted" : ''));
+            $this->reportAdvisories($p, $counted);
+            return ['problem', "✗ {$total} pkg ({$top})", 'red', $counted, "✗ {$total} pkg, {$top}"];
         }
 
         $this->nNeg++;
-        $this->report->add($p->name, 'npm-audit', 'CLEAN');
+        $this->report->add($p->name, 'npm-audit', 'CLEAN', '', $muted > 0 ? "{$muted} muted advisories" : '');
 
-        return ['ok', '✓ No vulns', 'green', [], '✓ no vulns'];
+        return $muted > 0
+            ? ['ok', "✓ OK, {$muted} muted", 'green', [], "✓ {$muted} muted"]
+            : ['ok', '✓ No vulns', 'green', [], '✓ no vulns'];
     }
 
     /** @return array{0: string, 1: string, 2: string, 3: string} */
@@ -311,6 +399,17 @@ final class AuditCommand extends ScanCommand
             $this->summary('yellow', 'Updates: unchecked', $this->uFail, $total);
         }
 
+        if ($this->ignored + $this->below > 0) {
+            $min = $this->filter->minSeverity();
+            $muted = implode(', ', array_filter([
+                $this->ignored > 0 ? "{$this->ignored} ignored" : '',
+                $this->below > 0 ? "{$this->below} below {$min}" : '',
+            ]));
+            $f->thin();
+            $f->line("Muted advisories (not counted): {$muted}", 'gray');
+            $this->report->summary('Muted advisories', $muted);
+        }
+
         $this->report->alert(
             $this->cPos + $this->nPos,
             "vulnerabilities: composer {$this->cPos} project(s), npm {$this->nPos} project(s)",
@@ -318,6 +417,7 @@ final class AuditCommand extends ScanCommand
 
         $this->closeSummary();
         $this->printDetails();
+        $this->printExpired();
         $this->printErrors();
 
         $this->out->line();
@@ -396,6 +496,27 @@ final class AuditCommand extends ScanCommand
         if ($shown < count($groups)) {
             $this->details[] = ['gray', ' ... and ' . (count($groups) - $shown) . ' more packages (all in the --report file)'];
         }
+    }
+
+    /** [ignore] entries whose date has passed: the advisory counts again */
+    private function printExpired(): void
+    {
+        $expired = $this->filter->expired();
+
+        if ($expired === []) {
+            return;
+        }
+
+        $f = $this->frame->withBorder('yellow');
+        $f->header('IGNORE LIST');
+
+        foreach ($expired as $id => $until) {
+            $f->line("! {$id}: ignored until {$until}, counted again", 'yellow');
+            $this->report->add('-', 'ignore-list', 'EXPIRED', '', "{$id} – ignored until {$until}");
+        }
+
+        $f->line('Extend the date or remove the entry in the [ignore] section.', 'gray');
+        $f->bottom();
     }
 
     private function printDetails(): void
