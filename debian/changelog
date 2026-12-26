@@ -1,3 +1,14 @@
+composer-audit (0.5.1) unstable; urgency=medium
+
+  * status --brief: the shell hook summary is shown in a box whose border
+    colour gives the state (red: vulnerabilities, yellow: updates, green:
+    clean); long project lists wrap without splitting a name from its count.
+  * Clearer errors when no project is selected: --favorites with no
+    favorites set or none found, --only with no match, empty base_dir.
+  * Generic example project names in README and comments.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sat, 26 Dec 2026 23:30:00 +0300
+
 composer-audit (0.5.0) unstable; urgency=medium
 
   * audit: every run appends a summary line to a run log

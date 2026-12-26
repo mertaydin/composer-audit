@@ -7,6 +7,7 @@ namespace ComposerAudit\Command;
 use ComposerAudit\Cli\Args;
 use ComposerAudit\Cli\Frame;
 use ComposerAudit\Cli\Output;
+use ComposerAudit\Cli\Text;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\RunLog;
@@ -25,8 +26,11 @@ final class StatusCommand implements Command
     /** A run older than this is reported as stale (the timer runs every 3 hours) */
     private const STALE_AFTER = 86400;
 
-    /** Project names listed per line in --brief */
-    private const BRIEF_NAMES = 4;
+    /** Project names listed in --brief (the rest: "+N more") */
+    private const BRIEF_NAMES = 6;
+
+    /** Inner width of the --brief box (fits an 80-column terminal) */
+    private const BRIEF_WIDTH = 70;
 
     public function __construct(private RunLog $log)
     {
@@ -53,36 +57,79 @@ final class StatusCommand implements Command
         return $run['vulnerable'] !== [] ? 1 : 0;
     }
 
-    /** @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>} $run */
+    /**
+     * Compact box for the shell hook; the border colour gives the state
+     * (red: vulnerabilities, yellow: updates / not checked, green: clean).
+     *
+     *   ╭─ composer-audit ──────────────── 26.12 22:38 (just now) · favorites ─╮
+     *   │ ✗ Vulnerable   shop (7 advisories)                                   │
+     *   │ ↑ Updates      panel (2), web (4)                                    │
+     *   ├──────────────────────────────────────────────────────────────────────┤
+     *   │ Details: composer-audit status                                       │
+     *   ╰──────────────────────────────────────────────────────────────────────╯
+     *
+     * @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>} $run
+     */
     private function brief(Output $out, array $run): void
     {
-        $head = $out->c('gray') . 'composer-audit · ' . $this->when($run['time']) . ' · ' . self::scope($run['scope']) . $out->c('reset');
+        $w = self::BRIEF_WIDTH;
+        $clean = $run['vulnerable'] === [] && $run['updates'] === [] && $run['unchecked'] === [];
+        $stale = $this->age($run['time']) > self::STALE_AFTER;
+        $border = match (true) {
+            $run['vulnerable'] !== []  => 'red',
+            !$clean || $stale          => 'yellow',
+            default                    => 'green',
+        };
+        $b = $out->c($border);
+        $r = $out->c('reset');
 
-        if ($run['vulnerable'] === [] && $run['updates'] === [] && $run['unchecked'] === []) {
-            $out->line($head . ' · ' . $out->c('green') . '✓ no vulnerabilities, no updates' . $out->c('reset'));
+        $row = function (string $text, string $color = 'light') use ($out, $b, $r, $w): void {
+            $out->line($b . '│ ' . $out->c($color) . Text::pad($text, $w) . $b . ' │' . $r);
+        };
+        $rule = function (string $left, string $right) use ($out, $b, $r, $w): void {
+            $out->line($b . $left . str_repeat('─', $w + 2) . $right . $r);
+        };
+
+        // Top border with the title on the left and the time on the right
+        $title = ' composer-audit ';
+        $info = ' ' . $this->when($run['time']) . ' · ' . self::scope($run['scope']) . ' ';
+        $fill = max(1, $w + 2 - 1 - Text::width($title) - Text::width($info) - 1);
+        $out->line($b . '╭─' . $out->c('white') . $title . $b . str_repeat('─', $fill)
+            . $out->c('gray') . $info . $b . '─╮' . $r);
+
+        $section = function (string $icon, string $label, string $color, array $items, string $unit) use ($row): void {
+            if ($items === []) {
+                return;
+            }
+            // Placeholder (private-use char, not whitespace) inside "name (n)" so a line never ends between the two
+            $lines = array_map(
+                static fn (string $l) => str_replace("\u{E000}", ' ', $l),
+                Text::wrap(self::names($items, $unit, "\u{E000}"), self::BRIEF_WIDTH - 15),
+            );
+            foreach ($lines as $i => $line) {
+                $row(($i === 0 ? Text::pad("{$icon} {$label}", 15) : str_repeat(' ', 15)) . $line, $i === 0 ? $color : 'light');
+            }
+        };
+
+        if ($clean) {
+            $row('✓ No vulnerabilities, no updates (' . self::plural($run['projects'], 'project') . ')', 'green');
         } else {
-            $out->line($head);
-
-            if ($run['vulnerable'] !== []) {
-                $out->line('  ' . $out->c('red') . '✗ ' . self::plural(count($run['vulnerable']), 'project') . ' with vulnerabilities: '
-                    . $out->c('reset') . self::names($run['vulnerable']));
-            }
-            if ($run['updates'] !== []) {
-                $out->line('  ' . $out->c('yellow') . '↑ ' . self::plural(count($run['updates']), 'project') . ' with updates: '
-                    . $out->c('reset') . self::names($run['updates']));
-            }
-            if ($run['unchecked'] !== []) {
-                $out->line('  ' . $out->c('yellow') . '! ' . self::plural(count($run['unchecked']), 'project') . ' not checked: '
-                    . $out->c('reset') . self::names(array_fill_keys($run['unchecked'], 0)));
-            }
-
-            $out->line('  ' . $out->c('gray') . '→ composer-audit status' . $out->c('reset'));
+            $section('✗', 'Vulnerable', 'red', $run['vulnerable'], 'advisory');
+            $section('↑', 'Updates', 'yellow', $run['updates'], 'package');
+            $section('!', 'Not checked', 'yellow', array_fill_keys($run['unchecked'], 0), '');
         }
 
-        if ($this->age($run['time']) > self::STALE_AFTER) {
-            $out->line('  ' . $out->c('yellow') . '! No run since ' . $this->when($run['time'])
-                . ': is the timer enabled? (systemctl list-timers \'composer-audit@*\')' . $out->c('reset'));
+        if ($stale) {
+            $row('! No run for ' . $this->ago($run['time']) . ': is the timer on?', 'yellow');
+            $row("  systemctl list-timers 'composer-audit@*'", 'gray');
         }
+
+        if (!$clean) {
+            $rule('├', '┤');
+            $row('Details: composer-audit status', 'gray');
+        }
+
+        $rule('╰', '╯');
     }
 
     /** @param array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>} $run */
@@ -161,16 +208,21 @@ final class StatusCommand implements Command
     /** "27.12 09:00 (2 h ago)" */
     private function when(string $time): string
     {
-        $age = $this->age($time);
-
-        $ago = match (true) {
-            $age < 120    => 'just now',
-            $age < 3600   => intdiv($age, 60) . ' min ago',
-            $age < 86400  => intdiv($age, 3600) . ' h ago',
-            default       => self::plural(intdiv($age, 86400), 'day') . ' ago',
-        };
+        $ago = $this->age($time) < 120 ? 'just now' : $this->ago($time) . ' ago';
 
         return date('d.m H:i', (int) strtotime($time)) . " ({$ago})";
+    }
+
+    /** "5 min", "2 h", "3 days" */
+    private function ago(string $time): string
+    {
+        $age = $this->age($time);
+
+        return match (true) {
+            $age < 3600   => max(1, intdiv($age, 60)) . ' min',
+            $age < 86400  => intdiv($age, 3600) . ' h',
+            default       => self::plural(intdiv($age, 86400), 'day'),
+        };
     }
 
     private function age(string $time): int
@@ -188,17 +240,22 @@ final class StatusCommand implements Command
     }
 
     /** @param array<string, int> $items */
-    private static function names(array $items): string
+    private static function names(array $items, string $unit = '', string $space = ' '): string
     {
         $shown = [];
+        $single = count($items) === 1 && $unit !== '';
 
         foreach (array_slice($items, 0, self::BRIEF_NAMES, true) as $name => $n) {
-            $shown[] = $n > 0 ? "{$name} ({$n})" : $name;
+            $shown[] = match (true) {
+                $n <= 0  => (string) $name,
+                $single  => "{$name}{$space}(" . str_replace(' ', $space, self::plural($n, $unit)) . ')',
+                default  => "{$name}{$space}({$n})",
+            };
         }
 
         $more = count($items) - count($shown);
 
-        return implode(', ', $shown) . ($more > 0 ? " +{$more} more" : '');
+        return implode(', ', $shown) . ($more > 0 ? " +{$more}{$space}more" : '');
     }
 
     private static function plural(int $n, string $word): string

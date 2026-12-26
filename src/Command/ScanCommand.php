@@ -90,7 +90,7 @@ abstract class ScanCommand implements Command
         }
 
         if ($list->count() === 0) {
-            $out->error("No project with a composer.json matching the selection found in {$config->baseDir()}.");
+            $out->error($list->emptyReason($config->baseDir(), $args->has('favorites'), $args->only() !== []));
             return 2;
         }
 

@@ -5,7 +5,7 @@
 #
 # Completes commands, options, directories for --dir, files for --config and
 # --report, and project names for --only (also after a comma:
-# --only sabim,Ani<Tab>). Project names come from
+# --only shop,ap<Tab>). Project names come from
 # "composer-audit projects --names", honouring --dir and --config already
 # typed on the command line.
 

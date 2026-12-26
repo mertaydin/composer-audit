@@ -9,7 +9,7 @@ namespace ComposerAudit\Report;
  *
  *   ${XDG_STATE_HOME:-~/.local/state}/composer-audit/audit.log
  *
- *   2026-12-27 09:00:14  audit  scope=favorites  projects=6 vulnerable=2 updatable=1 unchecked=0  vuln=sabim:3,AniBox:1  updates=web:2  failed=
+ *   2026-12-27 09:00:14  audit  scope=favorites  projects=6 vulnerable=2 updatable=1 unchecked=0  vuln=shop:3,api:1  updates=web:2  failed=
  *
  * vuln: counted advisories per project, updates: packages to update per
  * project, failed: projects with a check that could not run.

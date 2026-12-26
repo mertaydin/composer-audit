@@ -124,7 +124,7 @@ Full reference: `man composer-audit`.
 
 The package ships a bash completion script: commands, options, directories
 for `--dir`, files for `--config` / `--report`, and project names for `--only`
-(also after a comma: `--only sabim,Ani<Tab>`). It is loaded by the
+(also after a comma: `--only shop,ap<Tab>`). It is loaded by the
 `bash-completion` package (installed on Ubuntu by default); open a new shell
 after installing. `composer-audit projects --names` prints the plain project
 list it uses.
@@ -181,11 +181,16 @@ It prints a short summary when a terminal opens, and again after a new run
 has finished, at the next prompt (any command, `cd` or an empty Enter):
 
 ```
-composer-audit · 27.12 09:00 (2 h ago) · favorites
-  ✗ 2 projects with vulnerabilities: sabim (3), AniBox (1)
-  ↑ 3 projects with updates: sabimMobile (2), RuyaYorum (5), izle7 (1)
-  → composer-audit status
+╭─ composer-audit ─────────────────── 27.12 09:00 (2 h ago) · favorites ─╮
+│ ✗ Vulnerable   shop (3), api (1)                                       │
+│ ↑ Updates      panel (2), web (5), blog (1)                            │
+├────────────────────────────────────────────────────────────────────────┤
+│ Details: composer-audit status                                         │
+╰────────────────────────────────────────────────────────────────────────╯
 ```
+
+The border is red when the last run found vulnerabilities, yellow for updates
+or projects that could not be checked, green when everything is clean.
 
 For example, favorites every 3 hours, shown in the terminal, with an e-mail
 for new vulnerabilities:
@@ -294,8 +299,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.5.0_all.deb
-sudo apt install ./dist/composer-audit_0.5.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.5.1_all.deb
+sudo apt install ./dist/composer-audit_0.5.1_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -357,9 +362,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.5.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.5.0"
-git tag v0.5.0
+echo 0.5.1 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.5.1"
+git tag v0.5.1
 git push && git push --tags
 ```
 
@@ -383,14 +388,14 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.5.0 "Description of changes"      # new changelog entry
+dch -v 0.5.1 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.5.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.5.1~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 

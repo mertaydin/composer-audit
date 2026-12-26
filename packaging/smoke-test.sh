@@ -193,8 +193,14 @@ fi
 
 # Run log, status and the shell hook (the audit runs above wrote the log)
 "$BIN" --no-color status --brief > "$WORK/status.log" 2>&1
-grep -q "composer-audit · " "$WORK/status.log" || fail "status --brief: no summary of the last run" "$WORK/status.log"
+grep -q "╭─ composer-audit " "$WORK/status.log" || fail "status --brief: no summary of the last run" "$WORK/status.log"
 check status         status
+
+# --favorites with an empty favorites list: exit 2 and say how to fix it
+printf 'base_dir = %s\nfavorites =\n' "$WORK" > "$WORK/nofav.ini"
+"$BIN" --config "$WORK/nofav.ini" --no-color audit --favorites > "$WORK/nofav.log" 2>&1
+[[ $? -eq 2 ]] && grep -q "no favorite projects are set" "$WORK/nofav.log" \
+    || fail "--favorites with no favorites: unclear error" "$WORK/nofav.log"
 check status-history status --history
 "$BIN" shell-hook > "$WORK/hook.sh" 2>&1 && bash -n "$WORK/hook.sh" \
     || fail "shell-hook: not valid bash" "$WORK/hook.sh"
