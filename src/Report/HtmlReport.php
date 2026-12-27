@@ -58,9 +58,7 @@ final class HtmlReport
             $metaHtml .= '<div><dt>' . self::e($k) . '</dt><dd>' . self::e($v) . '</dd></div>';
         }
 
-        $banner = $r->alertCount > 0
-            ? '<p class="banner bad"><span aria-hidden="true">✗</span> ' . self::e($r->alertText) . '</p>'
-            : '<p class="banner good"><span aria-hidden="true">✓</span> No issues found</p>';
+        $banner = $this->banner($r);
 
         $title = 'Composer Audit – ' . $host . ' – ' . $date;
 
@@ -167,6 +165,46 @@ final class HtmlReport
 
         return '<section><h2>Projects</h2><div class="scroll"><table class="grid"><thead><tr>' . $head
             . '</tr></thead><tbody>' . $body . '</tbody></table></div></section>';
+    }
+
+    /**
+     * Red when there are vulnerabilities. Without them the page must not say
+     * "no issues" while a check failed (error, timeout…): that project was not
+     * really checked, so the banner turns yellow. Rows that only need review
+     * (updates, blocked) keep it green but say how many projects to look at.
+     */
+    private function banner(Report $r): string
+    {
+        if ($r->alertCount > 0) {
+            return '<p class="banner bad"><span aria-hidden="true">✗</span> ' . self::e($r->alertText) . '</p>';
+        }
+
+        $bad = [];
+        $warn = [];
+
+        foreach ($r->rows() as $row) {
+            match (self::tone($row['status'])) {
+                'bad'   => $bad[$row['project']] = true,
+                'warn'  => $warn[$row['project']] = true,
+                default => null,
+            };
+        }
+
+        $warn = array_diff_key($warn, $bad);
+        $projects = static fn (int $n): string => $n . ' project' . ($n === 1 ? '' : 's');
+
+        if ($bad !== []) {
+            return '<p class="banner warn"><span aria-hidden="true">!</span> No vulnerabilities reported, but '
+                . $projects(count($bad)) . ' had problems in a check (see Details)'
+                . ($warn !== [] ? '; ' . $projects(count($warn)) . ' to review' : '') . '</p>';
+        }
+
+        if ($warn !== []) {
+            return '<p class="banner good"><span aria-hidden="true">✓</span> No vulnerabilities found · '
+                . $projects(count($warn)) . ' to review below</p>';
+        }
+
+        return '<p class="banner good"><span aria-hidden="true">✓</span> No issues found</p>';
     }
 
     private function details(Report $r): string
@@ -423,7 +461,7 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .meta{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0;color:var(--text2)}
 .meta div{display:flex;gap:6px}.meta dt{font-weight:600}.meta dd{margin:0;color:var(--text)}
 .banner{margin:18px 0 0;padding:12px 16px;border-radius:8px;font-weight:600}
-.banner.bad{background:var(--bad-bg);color:var(--bad-ink)}.banner.good{background:var(--good-bg);color:var(--good-ink)}
+.banner.bad{background:var(--bad-bg);color:var(--bad-ink)}.banner.warn{background:var(--warn-bg);color:var(--warn-ink)}.banner.good{background:var(--good-bg);color:var(--good-ink)}
 section{margin-top:8px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
 .card{background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:10px 12px}

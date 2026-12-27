@@ -9,8 +9,8 @@ use ComposerAudit\Cli\Text;
 /** One-line summary of a command's error output (err_summary in the old .sh script). */
 final class ErrorSummary
 {
-    /** Noise lines */
-    private const SKIP = '/^$|^In [A-Za-z0-9_]+\.php line [0-9]+:$|^Checking platform requirements|^Loading composer|^Info from https|^[a-z-]+ \[--/';
+    /** Noise lines (the root-version warning appears in every project without a git tag or "version") */
+    private const SKIP = '/^$|^In [A-Za-z0-9_]+\.php line [0-9]+:$|^Checking platform requirements|^Loading composer|^Info from https|^[a-z-]+ \[--|^Composer could not detect the root package/';
 
     /** Important lines appended to the summary after the first line */
     private const IMPORTANT = '/(fatal|error|denied|failed|could not|cannot|unable|problem|requires|conflict|not found)/i';

@@ -1,3 +1,14 @@
+composer-audit (0.8.1) unstable; urgency=medium
+
+  * HTML report: the banner said "No issues found" when there were no
+    vulnerabilities even if a check had failed for a project. It now turns
+    yellow when a check had problems, and stays green with a count of
+    projects to review when there are only updates.
+  * Error summaries skip Composer's "could not detect the root package
+    version" warning, so the real error is shown first.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 20:00:00 +0300
+
 composer-audit (0.8.0) unstable; urgency=medium
 
   * HTML report: --report FILE.html writes one self-contained page (no
