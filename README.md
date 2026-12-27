@@ -79,12 +79,35 @@ Reports and notifications (all scan commands and `run`):
 
 ```bash
 composer-audit audit --report ~/reports/audit-{date}.md      # .md / .csv / .json
+composer-audit audit --report ~/composer-audit.html          # HTML page with history
 composer-audit audit --quiet --notify                        # e-mail / webhook if issues are found
 composer-audit audit --quiet --notify-new                    # only for new vulnerabilities
 composer-audit audit --min-severity high                     # count only high and critical
 composer-audit outdated --notify-email a@x.com,b@x.com --notify-always
 composer-audit test-email                                    # test the e-mail setup
 composer-audit test-webhook                                  # test WEBHOOK_URL
+```
+
+### HTML report
+
+`--report FILE.html` writes one self-contained page: no JavaScript and nothing
+loaded from the network, so it can be opened offline, attached to an e-mail or
+served as a static file. It follows the light/dark setting of the browser and
+prints cleanly. It shows:
+
+- the alert (red) or "no issues" (green), and the summary as figures;
+- one row per project with a badge per check (vulnerable, blocked, updates…);
+- every result per project, with links to the advisories;
+- the history: the last 30 `audit` runs of this user from `audit.log`, as two
+  small bar charts (projects with vulnerabilities, projects with updates) and
+  as a table.
+
+To refresh it on every scheduled run, add `--report` to the timer command
+(`~/` is expanded, `{date}` keeps one file per day):
+
+```ini
+[Service]
+Environment="COMPOSER_AUDIT_ARGS=audit --favorites --notify-new --report ~/composer-audit.html"
 ```
 
 Notification settings live in `~/.config/composer-audit/mail.conf` (permissions must be `600`):
@@ -365,7 +388,7 @@ src/Audit/                  composer / npm / dry-run / outdated output parsers,
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
 src/Php/                    system PHP switching via update-alternatives
 src/Laravel/                Laravel release schedule and support status
-src/Report/                 --report (md / csv / json), RunLog (audit.log for status)
+src/Report/                 --report (md / csv / json / html), RunLog (audit.log for status)
 src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail), webhooks (Slack, Teams, ...)
 packaging/                  .deb definition, /etc config file, build, apt repository, smoke test
 debian/                     source package for the Launchpad PPA
@@ -387,8 +410,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.7.0_all.deb
-sudo apt install ./dist/composer-audit_0.7.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.8.0_all.deb
+sudo apt install ./dist/composer-audit_0.8.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -450,9 +473,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.7.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.7.0"
-git tag v0.7.0
+echo 0.8.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.8.0"
+git tag v0.8.0
 git push && git push --tags
 ```
 
@@ -476,20 +499,19 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.7.0 "Description of changes"      # new changelog entry
+dch -v 0.8.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.7.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.8.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- HTML report
 - weekly summary e-mail
 - more ecosystems (pip-audit, govulncheck, container images)
 - Laravel / PHP end-of-support warnings in the terminal summary

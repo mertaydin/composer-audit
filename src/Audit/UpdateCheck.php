@@ -19,18 +19,24 @@ final class UpdateCheck
     ) {
     }
 
-    /** Composer writes package operations to stderr; pass stdout and stderr combined. */
+    /**
+     * Composer writes package operations to stderr; pass stdout and stderr combined.
+     * When vendor/ is installed, a dry run lists every upgrade twice ("Lock file
+     * operations" and "Package operations"): each one is counted once.
+     */
     public static function parse(string $output): self
     {
         $count = 0;
         $packages = [];
+        $seen = [];
 
         foreach (preg_split('/\R/', $output) ?: [] as $line) {
 
-            if (!preg_match('/^\s*- Upgrading/', $line)) {
+            if (!preg_match('/^\s*- Upgrading/', $line) || isset($seen[trim($line)])) {
                 continue;
             }
 
+            $seen[trim($line)] = true;
             $count++;
 
             if (preg_match('/Upgrading\s+(\S+)\s+\((.*)\s+=>\s+(.*)\)/', $line, $m)) {

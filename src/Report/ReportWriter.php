@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Report;
 
-/** Writes the report as .md / .csv / .json (format taken from the file extension). */
+/** Writes the report as .md / .csv / .json / .html (format taken from the file extension). */
 final class ReportWriter
 {
-    public const FORMATS = ['md' => 'md', 'markdown' => 'md', 'csv' => 'csv', 'json' => 'json'];
+    public const FORMATS = ['md' => 'md', 'markdown' => 'md', 'csv' => 'csv', 'json' => 'json', 'html' => 'html', 'htm' => 'html'];
 
-    public function __construct(private string $baseDir)
+    /** @param RunLog|null $log history for the HTML report */
+    public function __construct(private string $baseDir, private ?RunLog $log = null, private string $version = '')
     {
     }
 
     /**
-     * Resolves the --report value: {date} → today, relative path → absolute.
+     * Resolves the --report value: {date} → today, ~/ → home directory (systemd
+     * does not expand it), relative path → absolute.
      *
      * @return array{0: string, 1: string} [file, format]
      * @throws \InvalidArgumentException
@@ -22,10 +24,14 @@ final class ReportWriter
     public static function resolve(string $file): array
     {
         $file = str_replace('{date}', date('Y-m-d'), $file);
+
+        if (str_starts_with($file, '~/')) {
+            $file = (getenv('HOME') ?: '/root') . substr($file, 1);
+        }
         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 
         if (!isset(self::FORMATS[$ext])) {
-            throw new \InvalidArgumentException("Report file extension must be .md, .csv or .json: {$file}");
+            throw new \InvalidArgumentException("Report file extension must be .md, .csv, .json or .html: {$file}");
         }
 
         if (!str_starts_with($file, '/')) {
@@ -45,6 +51,7 @@ final class ReportWriter
             'md'   => $this->markdown($report),
             'csv'  => $this->csv($report),
             'json' => $this->json($report),
+            'html' => $this->html($report),
         };
 
         return @file_put_contents($file, $content) !== false;
@@ -123,6 +130,13 @@ final class ReportWriter
         }
 
         return $csv;
+    }
+
+    public function html(Report $r): string
+    {
+        $history = $this->log !== null ? $this->log->last(HtmlReport::HISTORY) : [];
+
+        return (new HtmlReport($this->baseDir, $history, $this->version))->render($r);
     }
 
     private function json(Report $r): string

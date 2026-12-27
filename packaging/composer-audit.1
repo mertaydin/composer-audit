@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.7.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.8.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -17,8 +17,8 @@ and runs checks on all of them in parallel:
 .BR "npm audit" ,
 update checks, outdated packages, Laravel support status and PHP
 compatibility.
-Results are shown as a table or as tiles, can be saved as a Markdown, CSV or
-JSON report, and can be sent by e\-mail.
+Results are shown as a table or as tiles, can be saved as a Markdown, CSV,
+JSON or HTML report, and can be sent by e\-mail.
 .PP
 Only the
 .B run
@@ -187,12 +187,22 @@ only).
 .BI \-\-report " FILE"
 Save a report. The format follows the extension:
 .IR .md ,
-.I .csv
+.IR .csv ,
+.I .json
 or
-.IR .json .
+.IR .html .
 .B {date}
-in the name is replaced with today's date (YYYY\-MM\-DD); a relative path is
-relative to the current directory.
+in the name is replaced with today's date (YYYY\-MM\-DD),
+.B ~/
+with the home directory; a relative path is relative to the current
+directory.
+The HTML report is one self\-contained page (no JavaScript, nothing loaded
+from the network) with the summary, a row per project, every result with
+links to the advisories, and the last 30
+.B audit
+runs from
+.I audit.log
+as charts and a table. It follows the browser's light or dark setting.
 .TP
 .B \-\-notify
 If issues are found, send an e\-mail to
@@ -680,6 +690,12 @@ found:
 .PP
 .RS
 .B composer\-audit audit \-\-favorites \-\-report audit\-{date}.json \-\-notify
+.RE
+.PP
+Write an HTML page with the results and the history of earlier runs:
+.PP
+.RS
+.B composer\-audit audit \-\-favorites \-\-report ~/composer\-audit.html
 .RE
 .PP
 Count only high and critical advisories, and send an e\-mail only when a new

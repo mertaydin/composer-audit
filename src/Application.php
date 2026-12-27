@@ -126,7 +126,7 @@ final class Application
             return $code;
         }
 
-        $writer = new ReportWriter($config->baseDir());
+        $writer = new ReportWriter($config->baseDir(), RunLog::default(), $this->version());
 
         if ($reportFile !== null) {
             $writer->write($report, $reportFile, $reportFormat)
@@ -310,7 +310,7 @@ final class Application
           --favorites          Only favorite projects
           -j, --jobs N         Number of parallel scans
           --square             Show results as side-by-side tiles
-          --report FILE        Save a report (.md / .csv / .json; {date} supported)
+          --report FILE        Save a report (.md / .csv / .json / .html; {date} supported)
           --notify             Notify (e-mail and/or webhook) if issues are found
           --notify-email ADDR  Send an email to these address(es) if issues are found
           --notify-always      Notify even if there are no issues

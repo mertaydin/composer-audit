@@ -98,6 +98,11 @@ check php          php
 check report-md    audit --report "$WORK/report.md"
 check report-json  update-check --report "$WORK/report.json"
 check report-csv   outdated --report "$WORK/report.csv"
+check report-html  audit --report "$WORK/report.html"
+grep -q '<h1>Composer Audit Report</h1>' "$WORK/report.html" && grep -q '</html>' "$WORK/report.html" \
+    || fail "report.html is incomplete" "$WORK/report-html.log"
+! grep -Eiq '<(script|link)[ >]|src="https?:' "$WORK/report.html" \
+    || fail "report.html loads external resources" "$WORK/report-html.log"
 check run          run                     # no terminal → automatic, no update
 check run-legacy   --only small            # no command + option = run
 check legacy-flag  --fast-audit --favorites

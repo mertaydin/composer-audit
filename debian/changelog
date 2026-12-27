@@ -1,3 +1,17 @@
+composer-audit (0.8.0) unstable; urgency=medium
+
+  * HTML report: --report FILE.html writes one self-contained page (no
+    JavaScript, nothing loaded from the network; light and dark mode,
+    printable) with the summary, a row per project with a badge per check,
+    every result with links to the advisories, and the last 30 audit runs
+    from audit.log as two bar charts and a table.
+  * --report expands ~/ to the home directory (systemd does not).
+  * Update check: an upgrade listed under both "Lock file operations" and
+    "Package operations" was counted twice; each package is now counted
+    once.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 18:00:00 +0300
+
 composer-audit (0.7.0) unstable; urgency=medium
 
   * Webhook notifications: WEBHOOK_URL in mail.conf (one or more URLs).
