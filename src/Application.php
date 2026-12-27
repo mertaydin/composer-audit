@@ -21,11 +21,15 @@ use ComposerAudit\Command\ProjectsCommand;
 use ComposerAudit\Command\ShellHookCommand;
 use ComposerAudit\Command\StatusCommand;
 use ComposerAudit\Command\TestEmailCommand;
+use ComposerAudit\Command\TestWebhookCommand;
 use ComposerAudit\Command\UpdateCheckCommand;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Config\ConfigException;
 use ComposerAudit\Notify\MailConfig;
 use ComposerAudit\Notify\Mailer;
+use ComposerAudit\Notify\Notifier;
+use ComposerAudit\Notify\Webhook;
+use ComposerAudit\Notify\WebhookMessage;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\ReportWriter;
 use ComposerAudit\Report\RunLog;
@@ -35,7 +39,7 @@ final class Application
     public const NAME = 'composer-audit';
 
     /** Commands that only read or print: no report file, no e-mail */
-    private const QUIET_COMMANDS = ['test-email', 'projects', 'doctor', 'status', 'shell-hook', 'init'];
+    private const QUIET_COMMANDS = ['test-email', 'test-webhook', 'projects', 'doctor', 'status', 'shell-hook', 'init'];
 
     /** Commands that support --square */
     private const SQUARE_COMMANDS = ['audit', 'update-check', 'outdated'];
@@ -90,18 +94,24 @@ final class Application
 
         $notify = $args->has('notify') || $args->value('notify-email') !== null
             || $args->has('notify-always') || $args->has('notify-new');
-        $mailer = null;
+        $notifier = null;
+        $mailConfig = null;
 
-        if ($notify || $args->command === 'test-email') {
-            $mailer = new Mailer(MailConfig::load($out), $out, (string) $args->value('notify-email'));
+        if ($notify || in_array($args->command, ['test-email', 'test-webhook'], true)) {
+            $mailConfig = MailConfig::load($out);
+        }
 
-            if ($notify && $mailer->recipients() === '') {
-                $out->error('No notification recipient: pass --notify-email ADDRESS or set NOTIFY_EMAIL in ' . MailConfig::path() . '.');
+        if ($notify && $mailConfig !== null) {
+            $notifier = Notifier::create($mailConfig, $out, (string) $args->value('notify-email'), $this->version());
+
+            if (!$notifier->hasChannel()) {
+                $out->error('No notification channel: set NOTIFY_EMAIL or WEBHOOK_URL in ' . MailConfig::path()
+                    . ', or pass --notify-email ADDRESS.');
                 return 2;
             }
         }
 
-        $command = $this->commands($mailer)[$args->command] ?? null;
+        $command = $this->commands($mailConfig, $out, (string) $args->value('notify-email'))[$args->command] ?? null;
 
         if ($command === null) {
             $out->error("Unknown command: {$args->command}");
@@ -124,29 +134,34 @@ final class Application
                 : $out->error("Could not write report: {$reportFile}");
         }
 
-        if ($notify && $mailer !== null && $args->has('notify-new')) {
-            $this->notifyNew($config, $report, $writer, $mailer, $out, $args->has('notify-always'));
-        } elseif ($notify && $mailer !== null) {
+        if ($notifier !== null && $args->has('notify-new')) {
+            $this->notifyNew($config, $report, $writer, $notifier, $out, $args->has('notify-always'));
+        } elseif ($notifier !== null) {
             $host = gethostname() ?: 'localhost';
 
             if ($report->alertCount > 0) {
-                $mailer->send("[Composer Audit] {$report->alertText} – {$host}", $writer->markdown($report));
+                $title = $report->alertText;
             } elseif ($args->has('notify-always')) {
-                $mailer->send("[Composer Audit] {$report->mode}: no issues – {$host}", $writer->markdown($report));
+                $title = "{$report->mode}: no issues";
             } else {
-                $out->colored('gray', '- Notification: no issues found, no email sent.');
+                $notifier->skipped('no issues found');
+                return $code;
             }
+
+            $notifier->send("[Composer Audit] {$title} – {$host}", $writer->markdown($report),
+                WebhookMessage::fromReport($report, "Composer Audit: {$title}"));
         }
 
         return $code;
     }
 
     /**
-     * --notify-new: email only when a vulnerability appears that the previous
-     * run did not have. The state is saved after the email went out (or when
-     * none was needed), so a failed email is retried on the next run.
+     * --notify-new: notify only when a vulnerability appears that the previous
+     * run did not have. The state is saved after every channel accepted the
+     * notification (or when none was needed), so a failure is retried on the
+     * next run.
      */
-    private function notifyNew(Config $config, Report $report, ReportWriter $writer, Mailer $mailer, Output $out, bool $always): void
+    private function notifyNew(Config $config, Report $report, ReportWriter $writer, Notifier $notifier, Output $out, bool $always): void
     {
         if (!$report->tracksVulnerabilities) {
             return;     // the scan did not run (e.g. no projects)
@@ -159,15 +174,16 @@ final class Application
         $new = count($diff['new']);
         $sent = true;
 
-        if ($new > 0) {
-            $subject = "[Composer Audit] {$new} new " . ($new === 1 ? 'vulnerability' : 'vulnerabilities') . " – {$host}";
-            $sent = $mailer->send($subject, $writer->changes($diff) . "\n" . $writer->markdown($report));
-        } elseif ($always) {
-            $sent = $mailer->send("[Composer Audit] {$report->mode}: no new vulnerabilities – {$host}",
-                $writer->changes($diff) . "\n" . $writer->markdown($report));
+        if ($new > 0 || $always) {
+            $title = $new > 0
+                ? "{$new} new " . ($new === 1 ? 'vulnerability' : 'vulnerabilities')
+                : "{$report->mode}: no new vulnerabilities";
+            $sent = $notifier->send("[Composer Audit] {$title} – {$host}",
+                $writer->changes($diff) . "\n" . $writer->markdown($report),
+                WebhookMessage::fromReport($report, "Composer Audit: {$title}", $diff));
         } else {
             $known = $diff['known'] > 0 ? " ({$diff['known']} known)" : '';
-            $out->colored('gray', "- Notification: no new vulnerabilities{$known}, no email sent.");
+            $notifier->skipped("no new vulnerabilities{$known}");
         }
 
         if (!$sent) {
@@ -183,7 +199,7 @@ final class Application
     }
 
     /** @return array<string, Command> */
-    private function commands(?Mailer $mailer): array
+    private function commands(?MailConfig $mail, Output $out, string $recipients): array
     {
         $commands = [
             'audit'        => new AuditCommand(),
@@ -200,8 +216,9 @@ final class Application
             'shell-hook'   => new ShellHookCommand(RunLog::default()),
         ];
 
-        if ($mailer !== null) {
-            $commands['test-email'] = new TestEmailCommand($mailer);
+        if ($mail !== null) {
+            $commands['test-email'] = new TestEmailCommand(new Mailer($mail, $out, $recipients));
+            $commands['test-webhook'] = new TestWebhookCommand(new Webhook($mail, $out, $this->version()));
         }
 
         return $commands;
@@ -273,6 +290,7 @@ final class Application
           php              PHP constraint, installed PHP and platform compatibility
           run              Interactive mode (audit, update, commit, push)
           test-email       Send a test email using the email settings
+          test-webhook     Send a test message to WEBHOOK_URL (Slack, Teams, ...)
           projects         List discovered projects
           doctor           Check the installation and settings
           init             First-time setup: folder, favorites, e-mail, timer,
@@ -293,10 +311,10 @@ final class Application
           -j, --jobs N         Number of parallel scans
           --square             Show results as side-by-side tiles
           --report FILE        Save a report (.md / .csv / .json; {date} supported)
-          --notify             Send an email if issues are found
+          --notify             Notify (e-mail and/or webhook) if issues are found
           --notify-email ADDR  Send an email to these address(es) if issues are found
-          --notify-always      Send an email even if there are no issues
-          --notify-new         audit: email only for vulnerabilities that are new
+          --notify-always      Notify even if there are no issues
+          --notify-new         audit: notify only for vulnerabilities that are new
                                since the previous run
           --min-severity LVL   audit, fix: count only advisories of this severity
                                or higher (low, moderate, high, critical)
@@ -314,10 +332,12 @@ final class Application
           /etc/composer-audit/config.ini
           ~/.config/composer-audit/config.ini
 
-        Email settings (chmod 600):
+        Notification settings (chmod 600):
           ~/.config/composer-audit/mail.conf
           NOTIFY_EMAIL, MAIL_FROM, SMTP_URL, SMTP_USER, SMTP_PASS, SMTP_STARTTLS
           (without SMTP_URL the system sendmail is used)
+          WEBHOOK_URL: Slack, Teams, Discord or any JSON endpoint; several URLs
+          separated by spaces; force a format with slack:, teams:, discord:, json:
 
         Exit codes: 0 no issues, 1 issues found, 2 could not check / usage error
 

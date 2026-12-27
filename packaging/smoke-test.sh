@@ -188,6 +188,32 @@ if (cd "$WORK/vuln/psr7" && COMPOSER_NO_SECURITY_BLOCKING=1 composer update --no
     vuln vuln-notify-again 1 --notify-new --notify-email test@example.invalid
     (( $(mails) == 1 )) || fail "--notify-new: e-mail sent again for known vulnerabilities" "$WORK/vuln-notify-again.log"
 
+    # Webhooks: a local PHP server stores what it receives; /fail answers 400
+    mkdir -p "$WORK/hook" "$WORK/xdg/composer-audit"
+    cat > "$WORK/hook/router.php" <<'PHP'
+<?php
+$path = trim((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
+file_put_contents(__DIR__ . "/got-{$path}.json", file_get_contents('php://input'));
+http_response_code($path === 'fail' ? 400 : 200);
+PHP
+    PORT=18765
+    php -S "127.0.0.1:$PORT" -t "$WORK/hook" "$WORK/hook/router.php" > "$WORK/hook/server.log" 2>&1 &
+    HOOK_PID=$!
+    sleep 1
+    printf 'WEBHOOK_URL="json:http://127.0.0.1:%s/json teams:http://127.0.0.1:%s/teams"\n' "$PORT" "$PORT" \
+        > "$WORK/xdg/composer-audit/mail.conf"
+    chmod 600 "$WORK/xdg/composer-audit/mail.conf"
+    XDG_CONFIG_HOME="$WORK/xdg" vuln vuln-webhook 1 --notify
+    php -r '$j = json_decode(file_get_contents($argv[1]), true); exit(($j["alert"] ?? false) === true && $j["items"] !== [] ? 0 : 1);' \
+        "$WORK/hook/got-json.json" 2>/dev/null || fail "webhook: json payload missing or wrong" "$WORK/vuln-webhook.log"
+    grep -q 'AdaptiveCard' "$WORK/hook/got-teams.json" 2>/dev/null || fail "webhook: teams payload missing" "$WORK/vuln-webhook.log"
+    printf 'WEBHOOK_URL="http://127.0.0.1:%s/fail"\n' "$PORT" > "$WORK/xdg/composer-audit/mail.conf"
+    code=0
+    XDG_CONFIG_HOME="$WORK/xdg" "$BIN" --no-color test-webhook > "$WORK/webhook-fail.log" 2>&1 || code=$?
+    [[ $code -eq 1 ]] && grep -q "HTTP 400" "$WORK/webhook-fail.log" || fail "test-webhook: HTTP 400 not reported (exit $code)" "$WORK/webhook-fail.log"
+    kill "$HOOK_PID" 2>/dev/null
+    echo "✓ webhooks: json, teams, error reporting"
+
     # fix: plan only (nothing may change), the pinned version needs a new constraint
     cp "$WORK/vuln/psr7/composer.json" "$WORK/psr7-before.json"
     code=0

@@ -1,3 +1,15 @@
+composer-audit (0.7.0) unstable; urgency=medium
+
+  * Webhook notifications: WEBHOOK_URL in mail.conf (one or more URLs).
+    Slack, Microsoft Teams (Adaptive Card), Discord and generic JSON, chosen
+    from the host name or a "format:" prefix. --notify, --notify-always and
+    --notify-new use every configured channel (e-mail and/or webhook); the
+    --notify-new state is saved only when every channel succeeded.
+  * New test-webhook command; doctor lists the webhooks (host only).
+  * init asks for a webhook URL after the e-mail address.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 04:00:00 +0300
+
 composer-audit (0.6.0) unstable; urgency=medium
 
   * New fix command: for each composer advisory, whether an update fixes it,

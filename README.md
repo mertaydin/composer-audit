@@ -75,18 +75,19 @@ composer-audit --yes --only api        # no command + options = run
 composer-audit help
 ```
 
-Reports and e-mail (all scan commands and `run`):
+Reports and notifications (all scan commands and `run`):
 
 ```bash
 composer-audit audit --report ~/reports/audit-{date}.md      # .md / .csv / .json
-composer-audit audit --quiet --notify                        # e-mail if issues are found
-composer-audit audit --quiet --notify-new                    # e-mail only for new vulnerabilities
+composer-audit audit --quiet --notify                        # e-mail / webhook if issues are found
+composer-audit audit --quiet --notify-new                    # only for new vulnerabilities
 composer-audit audit --min-severity high                     # count only high and critical
 composer-audit outdated --notify-email a@x.com,b@x.com --notify-always
 composer-audit test-email                                    # test the e-mail setup
+composer-audit test-webhook                                  # test WEBHOOK_URL
 ```
 
-E-mail settings live in `~/.config/composer-audit/mail.conf` (permissions must be `600`):
+Notification settings live in `~/.config/composer-audit/mail.conf` (permissions must be `600`):
 
 ```bash
 NOTIFY_EMAIL="team@example.com"
@@ -95,7 +96,38 @@ SMTP_URL="smtps://smtp.example.com:465"   # if unset, the system sendmail is use
 SMTP_USER="audit@example.com"
 SMTP_PASS="..."
 # SMTP_STARTTLS=0                         # with smtp://, do not require TLS
+WEBHOOK_URL="https://hooks.slack.com/services/T000/B000/XXXX"
 ```
+
+`--notify`, `--notify-always` and `--notify-new` use every channel that is set:
+e-mail when there is a recipient (`NOTIFY_EMAIL` or `--notify-email`), and each
+URL in `WEBHOOK_URL`. Either one alone is enough.
+
+### Slack, Teams and other webhooks
+
+`WEBHOOK_URL` takes one or more URLs, separated by spaces. The message is a short
+summary: the counts, the projects that need attention, blocked updates, and with
+`--notify-new` the new and resolved advisories; the full table stays in the
+e-mail. The format follows the host name:
+
+| Host | Format |
+|---|---|
+| `hooks.slack.com`, `chat.googleapis.com` | `slack`: `{"text": ...}` |
+| `*.webhook.office.com`, `*.logic.azure.com`, `*.powerplatform.com` | `teams`: Adaptive Card (Teams "Workflows") |
+| `discord.com/api/webhooks/...` | `discord`: `{"content": ...}` |
+| anything else | `json`: `source`, `host`, `event`, `alert`, `title`, `facts`, `items`, `text` |
+
+Put the format before the URL to choose it yourself, e.g. for Mattermost or
+Rocket.Chat (which accept the Slack format):
+
+```bash
+WEBHOOK_URL="slack:https://chat.example.com/hooks/abc json:https://ci.example.com/audit"
+```
+
+The URL is a secret: it is passed to curl on stdin (never on the command line),
+and messages and `doctor` show only its host. With `--notify-new`, the state is
+saved only when every channel accepted the message, so a failed webhook is
+retried on the next run.
 
 Prompts in interactive mode: `--yes` answers "Y" to audit and update;
 with `--quiet` or without a terminal, no update is performed. Commit and push
@@ -104,7 +136,7 @@ always require manual confirmation.
 Exit codes: `0` no issues, `1` issues found, `2` some projects could not be
 checked, or a usage error.
 
-### Muting advisories and new-only e-mail (audit)
+### Muting advisories and new-only notifications (audit)
 
 - **Ignore list:** known advisories go into an `[ignore]` section, each until a
   date. They are shown as "muted" and do not count; after the date they count
@@ -112,11 +144,11 @@ checked, or a usage error.
 - **Severity threshold:** `--min-severity high` (or `min_severity = high` in the
   config) mutes low and moderate advisories. Advisories without a severity
   always count.
-- **New vulnerabilities only:** with `--notify-new` an e-mail is sent only when
+- **New vulnerabilities only:** with `--notify-new` a notification is sent only when
   a vulnerability appears that the previous run did not have; it lists the new
   and the resolved ones. The previous run is remembered in
   `~/.local/state/composer-audit/audit-state.json`, per project: `--only` runs
-  do not reset the others, and a failed e-mail is retried on the next run.
+  do not reset the others, and a failed notification is retried on the next run.
 
 Muted advisories are listed in the `--report` file as `IGNORED` or
 `BELOW MIN SEVERITY`. The screen output and the exit code are never affected
@@ -190,8 +222,8 @@ composer-audit init
 ```
 
 asks step by step and shows each change before making it: the projects folder
-and favorites (`~/.config/composer-audit/config.ini`), the e-mail address for
-new advisories (`mail.conf`, permissions 600), the systemd timer for the
+and favorites (`~/.config/composer-audit/config.ini`), the e-mail address and
+webhook URL for new advisories (`mail.conf`, permissions 600), the systemd timer for the
 current user (with `sudo` when not root) and the shell hook in `~/.bashrc`.
 The sections below describe the same steps done by hand.
 
@@ -334,7 +366,7 @@ src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch orderin
 src/Php/                    system PHP switching via update-alternatives
 src/Laravel/                Laravel release schedule and support status
 src/Report/                 --report (md / csv / json), RunLog (audit.log for status)
-src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail)
+src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail), webhooks (Slack, Teams, ...)
 packaging/                  .deb definition, /etc config file, build, apt repository, smoke test
 debian/                     source package for the Launchpad PPA
 .github/workflows/          CI and release publishing
@@ -355,8 +387,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.6.0_all.deb
-sudo apt install ./dist/composer-audit_0.6.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.7.0_all.deb
+sudo apt install ./dist/composer-audit_0.7.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -418,9 +450,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.6.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.6.0"
-git tag v0.6.0
+echo 0.7.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.7.0"
+git tag v0.7.0
 git push && git push --tags
 ```
 
@@ -444,20 +476,19 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.6.0 "Description of changes"      # new changelog entry
+dch -v 0.7.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.6.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.7.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- Slack / webhook notifications
 - HTML report
 - weekly summary e-mail
 - more ecosystems (pip-audit, govulncheck, container images)

@@ -13,6 +13,7 @@ use ComposerAudit\Cli\Text;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Laravel\SupportCalendar;
 use ComposerAudit\Notify\MailConfig;
+use ComposerAudit\Notify\Webhook;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\RunLog;
 use ComposerAudit\Process\Process;
@@ -231,7 +232,7 @@ final class DoctorCommand implements Command
 
     private function checkMail(): void
     {
-        $this->section('E-mail (--notify, test-email)');
+        $this->section('Notifications (--notify, test-email, test-webhook)');
 
         $file = MailConfig::path();
 
@@ -245,6 +246,8 @@ final class DoctorCommand implements Command
         }
 
         $mail = MailConfig::load(null);   // permission warning already shown above
+        $this->checkWebhook($mail);
+
         $to = $mail->get('NOTIFY_EMAIL');
         $to !== '' ? $this->ok('NOTIFY_EMAIL', $to) : $this->info('NOTIFY_EMAIL', 'not set');
 
@@ -262,6 +265,30 @@ final class DoctorCommand implements Command
         $sendmail !== null
             ? $this->ok('sendmail', $sendmail)
             : $this->warn('sendmail', 'not found and SMTP_URL is not set; e-mail cannot be sent');
+    }
+
+    private function checkWebhook(MailConfig $mail): void
+    {
+        $hook = new Webhook($mail, new Output(true, false));   // only reads the settings
+
+        if (!$hook->configured() && $hook->invalid() === []) {
+            $this->info('WEBHOOK_URL', 'not set');
+            return;
+        }
+
+        foreach ($hook->targets() as $t) {
+            str_starts_with($t['url'], 'https://')
+                ? $this->ok('Webhook', $t['format'] . ' → ' . Webhook::mask($t['url']))
+                : $this->warn('Webhook', $t['format'] . ' → ' . Webhook::mask($t['url']) . ' (not https: the URL travels unencrypted)');
+        }
+
+        foreach ($hook->invalid() as $entry) {
+            $this->fail('Webhook', 'not an http(s) URL in WEBHOOK_URL: ' . (strlen($entry) > 24 ? substr($entry, 0, 24) . '…' : $entry));
+        }
+
+        if (Process::which('curl') === null) {
+            $this->fail('curl', 'WEBHOOK_URL is set but curl is missing → sudo apt install curl');
+        }
     }
 
     private function checkAdvisoryFilters(Config $config): void

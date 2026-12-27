@@ -7,7 +7,7 @@ namespace ComposerAudit\Notify;
 use ComposerAudit\Cli\Output;
 
 /**
- * Email settings: ~/.config/composer-audit/mail.conf (permissions must be 600)
+ * Notification settings (e-mail and webhook): ~/.config/composer-audit/mail.conf (permissions must be 600)
  *
  *     NOTIFY_EMAIL="me@example.com"
  *     MAIL_FROM="Composer Audit <audit@example.com>"
@@ -15,13 +15,14 @@ use ComposerAudit\Cli\Output;
  *     SMTP_USER="audit@example.com"
  *     SMTP_PASS="app-password"
  *     SMTP_STARTTLS=1                            # for smtp:// (0 = off)
+ *     WEBHOOK_URL="https://hooks.slack.com/services/..."   # see Webhook
  *
  * Same file and format as the old .sh version (KEY="value" lines; never
  * executed as a shell script, only parsed).
  */
 final class MailConfig
 {
-    private const KEYS = ['NOTIFY_EMAIL', 'MAIL_FROM', 'SMTP_URL', 'SMTP_USER', 'SMTP_PASS', 'SMTP_STARTTLS'];
+    private const KEYS = ['NOTIFY_EMAIL', 'MAIL_FROM', 'SMTP_URL', 'SMTP_USER', 'SMTP_PASS', 'SMTP_STARTTLS', 'WEBHOOK_URL'];
 
     /** @param array<string, string> $values */
     private function __construct(private array $values, public readonly string $file)

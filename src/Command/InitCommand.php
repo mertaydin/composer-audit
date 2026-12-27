@@ -11,6 +11,7 @@ use ComposerAudit\Cli\Prompt;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Config\ConfigException;
 use ComposerAudit\Notify\MailConfig;
+use ComposerAudit\Notify\Webhook;
 use ComposerAudit\Process\Process;
 use ComposerAudit\Project\ProjectFinder;
 use ComposerAudit\Report\Report;
@@ -20,7 +21,8 @@ use ComposerAudit\Report\Report;
  *
  *   1. projects folder (base_dir)        → ~/.config/composer-audit/config.ini
  *   2. favorites                         → same file
- *   3. e-mail address for new advisories → ~/.config/composer-audit/mail.conf (600)
+ *   3. e-mail address and webhook (Slack, Teams, ...) for new advisories
+ *                                        → ~/.config/composer-audit/mail.conf (600)
  *   4. systemd timer for this user (every 3 hours), with a drop-in that sets
  *      "audit --favorites [--notify-new]"; uses sudo when not root
  *   5. shell hook in ~/.bashrc
@@ -57,9 +59,9 @@ final class InitCommand implements Command
         $favorites = $this->stepFavorites($config, $names);
         $this->writeConfig($base, $favorites);
 
-        $email = $this->stepEmail();
+        $notify = $this->stepNotify();
         $user = self::user();
-        $this->stepTimer($user, $favorites !== [], $email);
+        $this->stepTimer($user, $favorites !== [], $notify);
         $this->stepHook();
 
         $f = $this->f;
@@ -192,11 +194,75 @@ final class InitCommand implements Command
         $this->done[] = "settings saved to {$file}";
     }
 
-    /** @return bool whether an e-mail address is set */
-    private function stepEmail(): bool
+    /** @return bool whether an e-mail address or a webhook is set */
+    private function stepNotify(): bool
+    {
+        $this->f->section('3/5  Notifications');
+
+        $email = $this->askEmail();
+        $hook = $this->askWebhook();
+
+        return $email || $hook;
+    }
+
+    /** @return bool whether a webhook is set */
+    private function askWebhook(): bool
     {
         $f = $this->f;
-        $f->section('3/5  E-mail');
+        $f->thin();
+        $f->wrap('Slack, Teams or Discord webhook URL (or any JSON endpoint). Empty: none.', 'gray');
+
+        $file = MailConfig::path();
+        $current = (new Webhook(MailConfig::load(null), $this->out))->targets();
+
+        if ($current !== []) {
+            $f->wrap('Now: ' . implode(', ', array_map(static fn ($t) => $t['format'] . ' → ' . Webhook::mask($t['url']), $current))
+                . '. Enter keeps it, "-" removes it.', 'gray');
+        }
+
+        while (true) {
+            $url = trim($this->prompt->line($f, 'Webhook: ', '', 'cyan'));
+
+            if ($url === '' || $url === '-' || preg_match('#^(?:(?:' . implode('|', Webhook::FORMATS) . '):)?https?://\S+$#i', $url)) {
+                break;
+            }
+
+            $f->line('! Not an http(s) URL', 'yellow');
+        }
+
+        if ($url === '') {
+            $current === [] && $f->line('No webhook.', 'gray');
+            return $current !== [];
+        }
+
+        $old = is_file($file) ? (string) file_get_contents($file) : '';
+        $new = self::setShellKey($old, 'WEBHOOK_URL', $url === '-' ? '' : $url);
+
+        if ((!is_dir(dirname($file)) && !@mkdir(dirname($file), 0700, true)) || @file_put_contents($file, $new) === false) {
+            $f->line("✗ Could not write {$file}", 'red');
+            return $current !== [];
+        }
+
+        @chmod($file, 0600);
+
+        if ($url === '-') {
+            $f->line('✓ Webhook removed', 'green');
+            $this->done[] = 'webhook removed';
+            return false;
+        }
+
+        $format = preg_match('/^([a-z]+):https?:/i', $url, $m) ? strtolower($m[1]) : Webhook::detect($url);
+        $f->wrap("✓ Saved to {$file} (permissions 600; format: {$format})", 'green');
+        $f->wrap('Try it: composer-audit test-webhook', 'gray');
+        $this->done[] = "{$format} webhook saved to {$file}";
+
+        return true;
+    }
+
+    /** @return bool whether an e-mail address is set */
+    private function askEmail(): bool
+    {
+        $f = $this->f;
         $f->wrap('Address for the "new vulnerability" e-mail of the scheduled scan. Empty: no e-mail.', 'gray');
 
         $mail = MailConfig::load(null);
@@ -213,7 +279,7 @@ final class InitCommand implements Command
         }
 
         if ($address === '') {
-            $f->line('No e-mail: the results are shown in the terminal only.', 'gray');
+            $f->line('No e-mail.', 'gray');
             return false;
         }
 
@@ -240,7 +306,7 @@ final class InitCommand implements Command
         return true;
     }
 
-    private function stepTimer(string $user, bool $favorites, bool $email): void
+    private function stepTimer(string $user, bool $favorites, bool $notify): void
     {
         $f = $this->f;
         $f->section('4/5  Scheduled scan (every 3 hours)');
@@ -250,7 +316,7 @@ final class InitCommand implements Command
             return;
         }
 
-        $scan = 'audit' . ($favorites ? ' --favorites' : '') . ($email ? ' --notify-new' : '');
+        $scan = 'audit' . ($favorites ? ' --favorites' : '') . ($notify ? ' --notify-new' : '');
         $dropIn = "/etc/systemd/system/composer-audit@{$user}.service.d/override.conf";
         $sudo = self::isRoot() ? [] : ['sudo'];
 

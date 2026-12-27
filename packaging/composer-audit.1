@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.6.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.7.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -99,6 +99,12 @@ the original shell script).
 .B test\-email
 Send a test e\-mail using the e\-mail settings.
 .TP
+.B test\-webhook
+Send a test message to every URL in
+.BR WEBHOOK_URL .
+See
+.BR WEBHOOKS .
+.TP
 .B projects
 List the projects found. With
 .BR \-\-names ,
@@ -106,14 +112,14 @@ print only the names, one per line (used by the shell completion).
 .TP
 .B doctor
 Check the installation and settings: PHP, composer, other tools,
-configuration, per\-project PHP, e\-mail, the Laravel calendar cache and
+configuration, per\-project PHP, e\-mail and webhooks, the Laravel calendar cache and
 scheduled runs. Changes nothing.
 .TP
 .B init
 First\-time setup, asked step by step in a terminal: the projects folder,
 favorites (both saved to
 .IR ~/.config/composer\-audit/config.ini ),
-the e\-mail address for new advisories
+the e\-mail address and webhook URL for new advisories
 .RI ( mail.conf ,
 permissions 600), the systemd timer for the current user with
 .B audit \-\-favorites [\-\-notify\-new]
@@ -189,19 +195,21 @@ in the name is replaced with today's date (YYYY\-MM\-DD); a relative path is
 relative to the current directory.
 .TP
 .B \-\-notify
-Send an e\-mail to
+If issues are found, send an e\-mail to
 .B NOTIFY_EMAIL
-if issues are found.
+and a message to every
+.BR WEBHOOK_URL ;
+either one is enough.
 .TP
 .BI \-\-notify\-email " ADDR"
 Send the e\-mail to these address(es) instead.
 .TP
 .B \-\-notify\-always
-Send an e\-mail even if no issues are found.
+Notify even if no issues are found.
 .TP
 .B \-\-notify\-new
 .BR audit :
-send an e\-mail only when a vulnerability appears that was not there in the
+notify only when a vulnerability appears that was not there in the
 previous run. The e\-mail starts with the new and the resolved
 vulnerabilities, followed by the full report. See
 .BR "NEW VULNERABILITIES ONLY" .
@@ -348,12 +356,12 @@ muted as well.
 .SH NEW VULNERABILITIES ONLY
 With
 .BR \-\-notify ,
-every run that finds a vulnerability sends an e\-mail, so an open issue is
+every run that finds a vulnerability sends a notification, so an open issue is
 reported again every day.
 .B \-\-notify\-new
 instead remembers the vulnerabilities of the previous run in
 .I ~/.local/state/composer\-audit/audit\-state.json
-and sends an e\-mail only when there is a new one. The screen output and the
+and notifies only when there is a new one. The screen output and the
 exit status are not affected.
 .PP
 The state is kept per base directory and per project: a run with
@@ -361,15 +369,15 @@ The state is kept per base directory and per project: a run with
 or
 .B \-\-favorites
 updates only the projects it scanned, and a project whose check failed keeps
-what was known about it. If the e\-mail cannot be sent, the state is not
+what was known about it. If the e\-mail or a webhook cannot be sent, the state is not
 saved, so the next run reports the same vulnerabilities again. The first run
 reports every open vulnerability. To start over, delete the file.
 .PP
 With
 .BR \-\-notify\-always ,
-an e\-mail is sent on every run, with the changes at the top.
+a notification is sent on every run, with the changes at the top.
 .SH E\-MAIL
-E\-mail settings are kept in
+E\-mail and webhook settings are kept in
 .IR ~/.config/composer\-audit/mail.conf ,
 which should be readable only by its owner
 .RB ( "chmod 600" ).
@@ -407,6 +415,61 @@ For
 .B smtp://
 URLs, STARTTLS is required unless this is
 .BR 0 .
+.TP
+.B WEBHOOK_URL
+Webhook URL(s), separated by spaces. See
+.BR WEBHOOKS .
+.SH WEBHOOKS
+Each URL in
+.B WEBHOOK_URL
+gets a short summary: the counts, the projects that need attention, blocked
+updates and, with
+.BR \-\-notify\-new ,
+the new and resolved advisories. The full table is only in the e\-mail. The
+format is chosen from the host name:
+.TP
+.B slack
+.BR hooks.slack.com ,
+.BR chat.googleapis.com :
+.B {"text": ...}
+.TP
+.B teams
+.BR *.webhook.office.com ,
+.BR *.logic.azure.com ,
+.BR *.powerplatform.com :
+an Adaptive Card, as Teams Workflows expect it.
+.TP
+.B discord
+.BR discord.com/api/webhooks/... :
+.B {"content": ...}
+.TP
+.B json
+Any other host: an object with
+.BR source ,
+.BR version ,
+.BR host ,
+.BR date ,
+.BR event ,
+.BR alert ,
+.BR title ,
+.BR facts ,
+.B items
+and
+.BR text .
+.PP
+A prefix chooses the format, e.g. for Mattermost or Rocket.Chat:
+.PP
+.RS
+.nf
+WEBHOOK_URL="slack:https://chat.example.com/hooks/abc json:https://ci.example.com/x"
+.fi
+.RE
+.PP
+A webhook URL is a secret. It is passed to
+.BR curl (1)
+on standard input, and messages and
+.B doctor
+show only its host.
 .SH LARAVEL SUPPORT CALENDAR
 The
 .B laravel
@@ -516,7 +579,7 @@ System settings (a conffile: local changes are kept on upgrade).
 Per\-user settings.
 .TP
 .I ~/.config/composer\-audit/mail.conf
-E\-mail settings.
+E\-mail and webhook settings (permissions 600).
 .TP
 .I ~/.cache/composer\-audit/laravel\-calendar.json
 Cached Laravel support calendar.
