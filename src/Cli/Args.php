@@ -96,7 +96,7 @@ final class Args
                 $name = self::longName($m[1]);
 
                 if ($name === null) {
-                    throw new UsageException("Unknown option: {$token}");
+                    throw new UsageException("Unknown option: {$token}.");
                 }
 
             } else {
@@ -106,7 +106,10 @@ final class Args
             }
 
             if (!isset(self::OPTIONS[$name])) {
-                throw new UsageException("Unknown option: {$token}");
+                throw new UsageException("Unknown option: {$token}." . Suggest::text(
+                    Suggest::closest($name, [...array_keys(self::OPTIONS), ...array_keys(self::MODE_FLAGS)]),
+                    '--',
+                ));
             }
 
             [, $takesValue, $repeatable] = self::OPTIONS[$name];

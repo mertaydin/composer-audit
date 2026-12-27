@@ -410,8 +410,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.8.1_all.deb
-sudo apt install ./dist/composer-audit_0.8.1_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.8.2_all.deb
+sudo apt install ./dist/composer-audit_0.8.2_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -473,9 +473,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.8.1 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.8.1"
-git tag v0.8.1
+echo 0.8.2 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.8.2"
+git tag v0.8.2
 git push && git push --tags
 ```
 
@@ -499,14 +499,14 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.8.1 "Description of changes"      # new changelog entry
+dch -v 0.8.2 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.8.1~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.8.2~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 

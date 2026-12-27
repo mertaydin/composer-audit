@@ -264,6 +264,12 @@ check status-history status --history
 "$BIN" audit --only x --favorites > "$WORK/usage.log" 2>&1
 [[ $? -eq 2 ]] || fail "--only + --favorites did not return 2" "$WORK/usage.log"
 
+# A mistyped option: one line with a suggestion, not the whole usage text
+"$BIN" run --favroites > "$WORK/typo.log" 2>&1
+[[ $? -eq 2 ]] || fail "unknown option did not return 2" "$WORK/typo.log"
+grep -q 'Did you mean --favorites?' "$WORK/typo.log" || fail "no suggestion for --favroites" "$WORK/typo.log"
+(( $(wc -l < "$WORK/typo.log") <= 3 )) || fail "unknown option printed the whole usage text" "$WORK/typo.log"
+
 echo
 (( FAILED == 0 )) && echo "✓ smoke test passed" || echo "✗ smoke test failed" >&2
 exit "$FAILED"

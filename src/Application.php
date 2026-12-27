@@ -7,6 +7,7 @@ namespace ComposerAudit;
 use ComposerAudit\Audit\AuditState;
 use ComposerAudit\Cli\Args;
 use ComposerAudit\Cli\Output;
+use ComposerAudit\Cli\Suggest;
 use ComposerAudit\Cli\UsageException;
 use ComposerAudit\Command\AuditCommand;
 use ComposerAudit\Command\Command;
@@ -44,6 +45,8 @@ final class Application
     /** Commands that support --square */
     private const SQUARE_COMMANDS = ['audit', 'update-check', 'outdated'];
 
+    private const HELP_HINT = 'Run "composer-audit --help" for usage.';
+
     public function __construct(private string $root)
     {
     }
@@ -55,8 +58,9 @@ final class Application
             $args = Args::parse($argv);
             $this->validate($args);
         } catch (UsageException $e) {
-            fwrite(STDERR, $e->getMessage() . "\n\n");
-            fwrite(STDERR, $this->usage());
+            // Only the error and a pointer to --help: the full usage text would
+            // push the one line that matters off the screen.
+            fwrite(STDERR, $e->getMessage() . "\n" . self::HELP_HINT . "\n");
             return 2;
         }
 
@@ -114,8 +118,10 @@ final class Application
         $command = $this->commands($mailConfig, $out, (string) $args->value('notify-email'))[$args->command] ?? null;
 
         if ($command === null) {
-            $out->error("Unknown command: {$args->command}");
-            fwrite(STDERR, "\n" . $this->usage());
+            $commands = array_keys($this->commands($mailConfig, $out, ''));
+            $out->error("Unknown command: {$args->command}."
+                . Suggest::text(Suggest::closest($args->command, $commands)));
+            fwrite(STDERR, self::HELP_HINT . "\n");
             return 2;
         }
 
