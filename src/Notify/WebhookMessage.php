@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Notify;
 
+use ComposerAudit\Report\Digest;
 use ComposerAudit\Report\Report;
 
 /**
@@ -30,6 +31,35 @@ final class WebhookMessage
         public readonly array $items = [],
         public readonly string $footer = '',
     ) {
+    }
+
+    /** digest: the period's facts, and one section per heading of the digest */
+    public static function fromDigest(Digest $d, string $title): self
+    {
+        $facts = ['Period' => $d->period(), 'Runs' => (string) count($d->runs)];
+
+        if ($d->latest !== null) {
+            $facts['Vulnerable now'] = count($d->latest['vulnerable']) . '/' . $d->latest['projects'];
+            $facts['Updates now'] = count($d->latest['updates']) . '/' . $d->latest['projects'];
+        }
+
+        $sections = [];
+        $items = [];
+        $section = 'Digest';
+
+        foreach ($d->lines() as [$color, $text]) {
+            if ($color === '#') {
+                $section = $text;
+                continue;
+            }
+            $sections[$section][] = $text;
+            $items[] = ['type' => $color === 'red' ? 'alert' : ($color === 'yellow' ? 'warning' : 'info'), 'section' => $section, 'detail' => $text];
+        }
+
+        $host = gethostname() ?: 'localhost';
+
+        return new self('digest', $title, $d->alert(), $facts, $sections, $items,
+            "{$host} · {$d->name()} · details: composer-audit status");
     }
 
     /**

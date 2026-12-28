@@ -1,0 +1,22 @@
+# Weekly composer-audit digest for user %i: Monday 08:00. Not enabled by default:
+#
+#   sudo systemctl enable --now composer-audit-digest@USER.timer
+#   systemctl list-timers 'composer-audit*'
+#
+# Different day or time:  sudo systemctl edit composer-audit-digest@USER.timer
+#   [Timer]
+#   OnCalendar=
+#   OnCalendar=Fri *-*-* 17:00:00
+
+[Unit]
+Description=composer-audit weekly digest for user %i
+Documentation=man:composer-audit(1)
+
+[Timer]
+OnCalendar=Mon *-*-* 08:00:00
+RandomizedDelaySec=10min
+# Send it after boot if the machine was off on Monday morning
+Persistent=true
+
+[Install]
+WantedBy=timers.target

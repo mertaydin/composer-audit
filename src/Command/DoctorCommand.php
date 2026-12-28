@@ -379,6 +379,17 @@ final class DoctorCommand implements Command
         foreach ($enabled as $link) {
             $this->ok('Timer', basename($link) . ' enabled (systemctl list-timers \'composer-audit@*\')');
         }
+
+        $digest = glob('/etc/systemd/system/timers.target.wants/composer-audit-digest@*.timer') ?: [];
+
+        if ($digest === []) {
+            $user = getenv('USER') ?: 'USER';
+            $this->info('Weekly digest', "not enabled; sudo systemctl enable --now composer-audit-digest@{$user}.timer");
+        }
+
+        foreach ($digest as $link) {
+            $this->ok('Weekly digest', basename($link) . ' enabled (Monday 08:00; composer-audit digest)');
+        }
     }
 
     // ------------------------------------------------------------

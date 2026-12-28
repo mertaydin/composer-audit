@@ -120,7 +120,7 @@ grep -q "built-in list" "$WORK/laravel-offline.log" || fail "laravel: no fallbac
 # Installed by the package: manual page and systemd units (skipped for a source checkout)
 if [[ "$BIN" == "composer-audit" ]]; then
     [[ -f /usr/share/man/man1/composer-audit.1.gz ]] || fail "manual page not installed"
-    for U in composer-audit@.service composer-audit@.timer; do
+    for U in composer-audit@.service composer-audit@.timer composer-audit-digest@.service composer-audit-digest@.timer; do
         [[ -f "/usr/lib/systemd/system/$U" || -f "/lib/systemd/system/$U" ]] || fail "systemd unit not installed: $U"
     done
     [[ -f /usr/share/bash-completion/completions/composer-audit ]] || fail "bash completion not installed"
@@ -253,6 +253,14 @@ printf 'base_dir = %s\nfavorites =\n' "$WORK" > "$WORK/nofav.ini"
 [[ $? -eq 2 ]] && grep -q "no favorite projects are set" "$WORK/nofav.log" \
     || fail "--favorites with no favorites: unclear error" "$WORK/nofav.log"
 check status-history status --history
+
+# Weekly digest from the same log, also as a self-contained page
+check digest         digest --report "$WORK/digest.html"
+grep -q "WEEKLY DIGEST" "$WORK/digest.log" || fail "digest: no summary" "$WORK/digest.log"
+grep -q "Per day" "$WORK/digest.html" && ! grep -qiE '<script|src="http' "$WORK/digest.html" \
+    || fail "digest.html is incomplete or loads external resources" "$WORK/digest.log"
+"$BIN" audit --days 3 > "$WORK/days-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--days outside digest did not return 2" "$WORK/days-usage.log"
 "$BIN" shell-hook > "$WORK/hook.sh" 2>&1 && bash -n "$WORK/hook.sh" \
     || fail "shell-hook: not valid bash" "$WORK/hook.sh"
 

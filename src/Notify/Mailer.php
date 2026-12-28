@@ -9,7 +9,8 @@ use ComposerAudit\Process\Process;
 use ComposerAudit\Tools\ErrorSummary;
 
 /**
- * Sends plain-text email.
+ * Sends plain-text email, optionally with attachments (the digest attaches
+ * its HTML page).
  * Uses SMTP via curl if SMTP_URL is set, otherwise the system sendmail.
  */
 final class Mailer
@@ -37,7 +38,8 @@ final class Mailer
         return $url !== '' ? "SMTP ({$url})" : 'sendmail';
     }
 
-    public function send(string $subject, string $body): bool
+    /** @param list<array{name: string, type: string, content: string}> $attachments */
+    public function send(string $subject, string $body, array $attachments = []): bool
     {
         $to = $this->recipients();
 
@@ -54,10 +56,7 @@ final class Mailer
             . 'Subject: =?UTF-8?B?' . base64_encode($subject) . "?=\r\n"
             . 'Date: ' . date('r') . "\r\n"
             . "MIME-Version: 1.0\r\n"
-            . "Content-Type: text/plain; charset=UTF-8\r\n"
-            . "Content-Transfer-Encoding: 8bit\r\n"
-            . "\r\n"
-            . preg_replace("/\r?\n/", "\r\n", $body);
+            . self::content($body, $attachments);
 
         [$ok, $detail] = $this->config->get('SMTP_URL') !== ''
             ? $this->viaSmtp($message, $fromAddr, $to)
@@ -70,6 +69,47 @@ final class Mailer
         }
 
         return $ok;
+    }
+
+    /**
+     * The Content-Type headers and the body: text/plain alone, or
+     * multipart/mixed with the text first and each attachment in base64.
+     *
+     * @param list<array{name: string, type: string, content: string}> $attachments
+     */
+    private static function content(string $body, array $attachments): string
+    {
+        $text = (string) preg_replace("/\r?\n/", "\r\n", $body);
+
+        if ($attachments === []) {
+            return "Content-Type: text/plain; charset=UTF-8\r\n"
+                . "Content-Transfer-Encoding: 8bit\r\n"
+                . "\r\n"
+                . $text;
+        }
+
+        $boundary = '=_composer-audit_' . bin2hex(random_bytes(12));
+
+        $mime = "Content-Type: multipart/mixed; boundary=\"{$boundary}\"\r\n"
+            . "\r\n"
+            . "This is a multi-part message in MIME format.\r\n"
+            . "--{$boundary}\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: 8bit\r\n"
+            . "\r\n"
+            . $text . "\r\n";
+
+        foreach ($attachments as $a) {
+            $name = (string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $a['name']);
+            $mime .= "--{$boundary}\r\n"
+                . "Content-Type: {$a['type']}; charset=UTF-8; name=\"{$name}\"\r\n"
+                . "Content-Disposition: attachment; filename=\"{$name}\"\r\n"
+                . "Content-Transfer-Encoding: base64\r\n"
+                . "\r\n"
+                . chunk_split(base64_encode($a['content']), 76, "\r\n");
+        }
+
+        return $mime . "--{$boundary}--\r\n";
     }
 
     /** @return array{0: bool, 1: string} */

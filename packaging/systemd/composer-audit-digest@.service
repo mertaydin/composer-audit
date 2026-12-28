@@ -1,0 +1,34 @@
+# Weekly composer-audit digest for user %i (started by composer-audit-digest@.timer).
+#
+#   sudo systemctl enable --now composer-audit-digest@USER.timer
+#
+# Sends a summary of the audit runs of the last 7 days (from that user's
+# audit.log; nothing is scanned) by e-mail, with the HTML page attached,
+# and/or webhook: NOTIFY_EMAIL / WEBHOOK_URL in ~/.config/composer-audit/mail.conf.
+# It is sent every week, also when everything is clean. Needs the scan timer
+# (composer-audit@USER.timer) to have something to summarize.
+#
+# To change it, override COMPOSER_AUDIT_DIGEST_ARGS:
+#
+#   sudo systemctl edit composer-audit-digest@USER.service
+#     [Service]
+#     Environment="COMPOSER_AUDIT_DIGEST_ARGS=digest --notify --report /home/USER/digest.html"
+#
+# See composer-audit(1), section WEEKLY DIGEST.
+
+[Unit]
+Description=composer-audit weekly digest for user %i
+Documentation=man:composer-audit(1)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+WorkingDirectory=~
+Environment="COMPOSER_AUDIT_DIGEST_ARGS=digest --notify"
+# Unbraced $VAR: systemd splits the value into separate arguments (no shell)
+ExecStart=/usr/bin/composer-audit --no-color $COMPOSER_AUDIT_DIGEST_ARGS
+# 1 = vulnerabilities, or no audit run in the week (reported in the digest), not a failure of the unit
+SuccessExitStatus=1
+Nice=10

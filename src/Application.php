@@ -11,6 +11,7 @@ use ComposerAudit\Cli\Suggest;
 use ComposerAudit\Cli\UsageException;
 use ComposerAudit\Command\AuditCommand;
 use ComposerAudit\Command\Command;
+use ComposerAudit\Command\DigestCommand;
 use ComposerAudit\Command\DoctorCommand;
 use ComposerAudit\Command\FixCommand;
 use ComposerAudit\Command\InitCommand;
@@ -39,8 +40,8 @@ final class Application
 {
     public const NAME = 'composer-audit';
 
-    /** Commands that only read or print: no report file, no e-mail */
-    private const QUIET_COMMANDS = ['test-email', 'test-webhook', 'projects', 'doctor', 'status', 'shell-hook', 'init'];
+    /** Commands that only read or print (or, like digest, write and send their own): no report file, no e-mail */
+    private const QUIET_COMMANDS = ['test-email', 'test-webhook', 'projects', 'doctor', 'status', 'shell-hook', 'init', 'digest'];
 
     /** Commands that support --square */
     private const SQUARE_COMMANDS = ['audit', 'update-check', 'outdated'];
@@ -115,7 +116,7 @@ final class Application
             }
         }
 
-        $command = $this->commands($mailConfig, $out, (string) $args->value('notify-email'))[$args->command] ?? null;
+        $command = $this->commands($mailConfig, $out, (string) $args->value('notify-email'), $notifier, $reportFile)[$args->command] ?? null;
 
         if ($command === null) {
             $commands = array_keys($this->commands($mailConfig, $out, ''));
@@ -204,8 +205,12 @@ final class Application
         }
     }
 
-    /** @return array<string, Command> */
-    private function commands(?MailConfig $mail, Output $out, string $recipients): array
+    /**
+     * @param Notifier|null $notifier and $reportFile: for digest, which sends and writes its own
+     * @return array<string, Command>
+     */
+    private function commands(?MailConfig $mail, Output $out, string $recipients, ?Notifier $notifier = null,
+                              ?string $reportFile = null): array
     {
         $commands = [
             'audit'        => new AuditCommand(),
@@ -220,6 +225,7 @@ final class Application
             'doctor'       => new DoctorCommand($this->version()),
             'status'       => new StatusCommand(RunLog::default()),
             'shell-hook'   => new ShellHookCommand(RunLog::default()),
+            'digest'       => new DigestCommand(RunLog::default(), $this->version(), $notifier, $reportFile),
         ];
 
         if ($mail !== null) {
@@ -266,6 +272,21 @@ final class Application
             }
         }
 
+        $days = $args->value('days');
+
+        if ($args->has('days') && $args->command !== 'digest') {
+            throw new UsageException('--days can only be used with digest.');
+        }
+
+        if ($days !== null && (!preg_match('/^[1-9][0-9]*$/', $days) || (int) $days > 90)) {
+            throw new UsageException('--days must be a whole number from 1 to 90.');
+        }
+
+        if ($args->command === 'digest' && $args->value('report') !== null
+            && !preg_match('/\.html?$/i', $args->value('report'))) {
+            throw new UsageException('digest --report writes an HTML page: the file name must end in .html.');
+        }
+
         if ($args->has('names') && $args->command !== 'projects') {
             throw new UsageException('--names can only be used with projects.');
         }
@@ -302,6 +323,8 @@ final class Application
           init             First-time setup: folder, favorites, e-mail, timer,
                            shell hook (asks step by step)
           status           Result of the last audit run (--brief, --history)
+          digest           Summary of the audit runs of the last 7 days (--days N);
+                           --notify sends it (e-mail with the HTML page, webhook)
           shell-hook       Bash code that shows it in the terminal:
                            eval "\$(composer-audit shell-hook)" in ~/.bashrc
           version          Show the version
@@ -326,6 +349,7 @@ final class Application
                                or higher (low, moderate, high, critical)
           --no-npm             Skip npm audit
           --names              projects: print only the names, one per line
+          --days N             digest: length of the period in days (default 7)
           -y, --yes            Answer "Y" in interactive mode (except commit/push);
                                fix: apply the changes
           -q, --quiet          No output, no prompts (for cron)

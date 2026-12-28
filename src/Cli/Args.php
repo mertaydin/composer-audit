@@ -37,6 +37,7 @@ final class Args
         'names'         => [null, false, false],
         'brief'         => [null, false, false],
         'history'       => [null, false, false],
+        'days'          => [null, true,  false],
         'help'          => ['h',  false, false],
         'version'       => ['V',  false, false],
     ];

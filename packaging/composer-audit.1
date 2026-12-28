@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.8.2" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.9.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -140,6 +140,26 @@ a few lines (used by the shell hook); with
 .BR \-\-history ,
 the last 20 runs. Exits with 1 if the last run found vulnerabilities.
 .TP
+.B digest
+Summarize the
+.B audit
+runs of the last 7 days (\fB\-\-days\fR \fIN\fR) from the run log, without
+scanning: the state of the latest run, projects that became vulnerable or
+were resolved in the period, projects vulnerable in some runs only, checks
+that failed, days without a run, and the numbers per day.
+With
+.B \-\-report
+.IR FILE.html ,
+it is also saved as a page with charts; with
+.B \-\-notify
+or
+.BR \-\-notify\-email ,
+it is sent every time (also when everything is clean): an e\-mail with the
+page attached, and a webhook message. See
+.BR "WEEKLY DIGEST" .
+Exits with 1 if the latest run found vulnerabilities or there was no run in
+the period.
+.TP
 .B shell\-hook
 Print the bash code that shows the last result in the terminal; see
 .BR "TERMINAL NOTIFICATIONS" .
@@ -231,6 +251,10 @@ a short summary.
 .B \-\-history
 .BR status :
 the last 20 runs.
+.TP
+.BI \-\-days " N"
+.BR digest :
+length of the period in days, 1 to 90 (default 7).
 .TP
 .BI \-\-min\-severity " LEVEL"
 .BR audit ,
@@ -546,6 +570,46 @@ OnCalendar=*\-*\-* 07:00:00
 .PP
 To stop:
 .BR "sudo systemctl disable \-\-now composer\-audit@deploy.timer" .
+.SH WEEKLY DIGEST
+A second timer template sends the
+.B digest
+once a week, Monday 08:00 (not enabled by default).
+It reads the run log of the scan timer, so enable both for the same user:
+.PP
+.RS
+.nf
+sudo systemctl enable \-\-now composer\-audit\-digest@deploy.timer
+systemctl list\-timers 'composer\-audit*'
+sudo systemctl start composer\-audit\-digest@deploy.service   # send one now
+.fi
+.RE
+.PP
+It runs
+.B composer\-audit digest \-\-notify
+with the e\-mail and webhook settings of that user, and it sends a digest
+every week, also when there were no issues: a missing digest means the
+timer or the mail setup needs a look, and a digest that says
+"no audit run" means the scan timer stopped.
+To change what runs, override
+.BR COMPOSER_AUDIT_DIGEST_ARGS ;
+to change the day, override
+.B OnCalendar
+as for the scan timer:
+.PP
+.RS
+.nf
+sudo systemctl edit composer\-audit\-digest@deploy.service
+
+[Service]
+Environment="COMPOSER_AUDIT_DIGEST_ARGS=digest \-\-notify \-\-report /home/deploy/digest.html"
+
+sudo systemctl edit composer\-audit\-digest@deploy.timer
+
+[Timer]
+OnCalendar=
+OnCalendar=Fri *\-*\-* 17:00:00
+.fi
+.RE
 .SH TERMINAL NOTIFICATIONS
 Every
 .B audit

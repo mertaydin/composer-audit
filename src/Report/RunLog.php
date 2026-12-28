@@ -136,6 +136,60 @@ final class RunLog
         return $runs;
     }
 
+    /**
+     * Every run at or after $since (a Unix time), oldest first. Reads the
+     * rotated audit.log.1 too when the current file does not reach back far
+     * enough (both are at most ~1 MB).
+     *
+     * @return list<array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}>
+     */
+    public function since(int $since): array
+    {
+        $runs = self::readAll($this->file);
+
+        if (($runs === [] || strtotime($runs[0]['time']) > $since) && is_readable($this->file . '.1')) {
+            $runs = [...self::readAll($this->file . '.1'), ...$runs];
+        }
+
+        return array_values(array_filter($runs, static fn (array $run): bool => strtotime($run['time']) >= $since));
+    }
+
+    /** Whether the log (or audit.log.1) has a run older than $time */
+    public function hasRunBefore(int $time): bool
+    {
+        foreach ([$this->file . '.1', $this->file] as $file) {
+            $fh = is_readable($file) ? @fopen($file, 'r') : false;
+            if ($fh === false) {
+                continue;
+            }
+            while (($line = fgets($fh)) !== false) {
+                $run = self::parse(rtrim($line, "\n"));
+                if ($run !== null) {
+                    fclose($fh);
+                    return strtotime($run['time']) < $time;     // the first line is the oldest
+                }
+            }
+            fclose($fh);
+        }
+
+        return false;
+    }
+
+    /** @return list<array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}> */
+    private static function readAll(string $file): array
+    {
+        $runs = [];
+
+        foreach (is_readable($file) ? (@file($file, FILE_IGNORE_NEW_LINES) ?: []) : [] as $line) {
+            $run = self::parse($line);
+            if ($run !== null) {
+                $runs[] = $run;
+            }
+        }
+
+        return $runs;
+    }
+
     /** @return array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}|null */
     private static function parse(string $line): ?array
     {

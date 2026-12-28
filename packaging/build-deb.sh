@@ -75,8 +75,10 @@ install -m 644 "$ROOT/debian/copyright" "$TREE/usr/share/doc/$PKG/copyright"
 gzip -9n < "$ROOT/packaging/$PKG.1" > "$TREE/usr/share/man/man1/$PKG.1.gz"
 chmod 644 "$TREE/usr/share/man/man1/$PKG.1.gz"
 
-# systemd timer template (not enabled; see composer-audit(1), SCHEDULED RUNS)
+# systemd timer templates: scan and weekly digest (not enabled; see composer-audit(1),
+# SCHEDULED RUNS and WEEKLY DIGEST)
 install -m 644 "$ROOT/packaging/systemd/$PKG@.service" "$ROOT/packaging/systemd/$PKG@.timer" \
+    "$ROOT/packaging/systemd/$PKG-digest@.service" "$ROOT/packaging/systemd/$PKG-digest@.timer" \
     "$TREE/usr/lib/systemd/system/"
 
 # bash completion (loaded on demand by the bash-completion package)

@@ -1,3 +1,20 @@
+composer-audit (0.9.0) unstable; urgency=medium
+
+  * New digest command: a summary of the audit runs of the last 7 days
+    (--days N), read from the run log without scanning: the state of the
+    latest run, projects that became vulnerable or were resolved, projects
+    vulnerable in some runs only, checks that failed, days without a run,
+    and the numbers per day. --report FILE.html saves it as a page with
+    charts; --notify sends it every time, also when everything is clean
+    (e-mail with the page attached, and webhook).
+  * Weekly timer template composer-audit-digest@USER.timer (Monday 08:00,
+    not enabled by default) running "digest --notify".
+  * E-mail can carry attachments (multipart/mixed).
+  * doctor shows whether the weekly digest timer is enabled.
+  * Bash completion: --report also completes .html files.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Mon, 28 Dec 2026 12:00:00 +0300
+
 composer-audit (0.8.2) unstable; urgency=medium
 
   * A mistyped option or command no longer prints the whole usage text,

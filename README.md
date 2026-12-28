@@ -71,6 +71,7 @@ composer-audit update-check            # updates as patch / minor / major
 composer-audit fix --favorites         # how to fix each advisory (plan only)
 composer-audit fix --only api --yes    # apply updates within the same major version
 composer-audit run                     # interactive: audit → update → commit → push
+composer-audit digest                  # summary of the last 7 days of audit runs (no scan)
 composer-audit --yes --only api        # no command + options = run
 composer-audit help
 ```
@@ -314,6 +315,35 @@ sudo systemctl edit composer-audit@$USER.service
 
 The log is per user, so enable the timer for the user you log in as.
 
+### Weekly digest
+
+`composer-audit digest` sums up the audit runs of the last 7 days from the
+run log (`--days N` for another period; nothing is scanned): the latest
+state, projects that became vulnerable or were resolved, projects vulnerable
+in some runs only, checks that failed, days without a run, and the numbers
+per day.
+
+```bash
+composer-audit digest                          # in the terminal
+composer-audit digest --report ~/digest.html   # also as a page with charts
+composer-audit digest --notify                 # e-mail (page attached) and/or webhook
+```
+
+A second timer sends it every Monday at 08:00, also when everything is clean,
+so the e-mail doubles as a sign that the scans still run (a digest that says
+"no audit run" means the scan timer stopped). Enable it for the same user as
+the scan timer:
+
+```bash
+sudo systemctl enable --now composer-audit-digest@deploy.timer
+sudo systemctl start composer-audit-digest@deploy.service    # send one now
+```
+
+To change the day, `sudo systemctl edit composer-audit-digest@deploy.timer`
+(`OnCalendar=`, then e.g. `OnCalendar=Fri *-*-* 17:00:00`); to change the
+command, set `COMPOSER_AUDIT_DIGEST_ARGS` in
+`sudo systemctl edit composer-audit-digest@deploy.service`.
+
 ## Configuration
 
 No configuration file is required: by default, projects are discovered in the
@@ -388,7 +418,8 @@ src/Audit/                  composer / npm / dry-run / outdated output parsers,
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
 src/Php/                    system PHP switching via update-alternatives
 src/Laravel/                Laravel release schedule and support status
-src/Report/                 --report (md / csv / json / html), RunLog (audit.log for status)
+src/Report/                 --report (md / csv / json / html), RunLog (audit.log for status),
+                            Digest + DigestHtml (digest)
 src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail), webhooks (Slack, Teams, ...)
 packaging/                  .deb definition, /etc config file, build, apt repository, smoke test
 debian/                     source package for the Launchpad PPA
@@ -410,8 +441,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.8.2_all.deb
-sudo apt install ./dist/composer-audit_0.8.2_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.9.0_all.deb
+sudo apt install ./dist/composer-audit_0.9.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -425,7 +456,8 @@ Installed files:
 /usr/share/doc/composer-audit/README.md
 /usr/share/doc/composer-audit/copyright
 /usr/share/man/man1/composer-audit.1.gz
-/usr/lib/systemd/system/composer-audit@.{service,timer}   (not enabled)
+/usr/lib/systemd/system/composer-audit@.{service,timer}          (not enabled)
+/usr/lib/systemd/system/composer-audit-digest@.{service,timer}   (not enabled)
 /usr/share/bash-completion/completions/composer-audit
 ```
 
@@ -473,9 +505,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.8.2 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.8.2"
-git tag v0.8.2
+echo 0.9.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.9.0"
+git tag v0.9.0
 git push && git push --tags
 ```
 
@@ -499,20 +531,19 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.8.2 "Description of changes"      # new changelog entry
+dch -v 0.9.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.8.2~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.9.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- weekly summary e-mail
 - more ecosystems (pip-audit, govulncheck, container images)
 - Laravel / PHP end-of-support warnings in the terminal summary
 

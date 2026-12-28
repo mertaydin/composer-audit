@@ -45,13 +45,17 @@ final class Notifier
         ]));
     }
 
-    /** True if every channel accepted it */
-    public function send(string $subject, string $mailBody, WebhookMessage $message): bool
+    /**
+     * True if every channel accepted it. Attachments go only to the e-mail.
+     *
+     * @param list<array{name: string, type: string, content: string}> $attachments
+     */
+    public function send(string $subject, string $mailBody, WebhookMessage $message, array $attachments = []): bool
     {
         $ok = true;
 
         if ($this->mailer !== null) {
-            $ok = $this->mailer->send($subject, $mailBody) && $ok;
+            $ok = $this->mailer->send($subject, $mailBody, $attachments) && $ok;
         }
 
         if ($this->webhook !== null) {
