@@ -52,6 +52,15 @@ cat > "$WORK/calendar.json" <<'JSON'
 ]}}
 JSON
 
+# PHP calendar: the PHP running the tests gets security fixes for 30 more
+# days, so audit must list it under END OF SUPPORT
+PHP_MINOR="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
+cat > "$WORK/php-calendar.json" <<JSON
+{"result": {"releases": [
+  {"name": "$PHP_MINOR", "eoasFrom": "2020-01-01", "eolFrom": "$(date -d '+30 days' +%F)"}
+]}}
+JSON
+
 # Keep the calendar cache, the run log and the --notify-new state out of the
 # real home directory
 export XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state"
@@ -62,6 +71,7 @@ favorites = small
 timeout = 120
 jobs = 2
 laravel_calendar_url = file://$WORK/calendar.json
+php_calendar_url = file://$WORK/php-calendar.json
 
 [project_php]
 empty = $(command -v php)
@@ -90,6 +100,11 @@ check help         help
 check doctor       doctor
 check projects     projects
 check audit        audit
+grep -q "END OF SUPPORT" "$WORK/audit.log" && grep -q "PHP $PHP_MINOR: security fixes end .* (in 30 days)" "$WORK/audit.log" \
+    || fail "audit: PHP ending in 30 days not listed under END OF SUPPORT" "$WORK/audit.log"
+"$BIN" --no-color status --brief > "$WORK/status-eol.log" 2>&1
+grep -q "Ending soon  PHP $PHP_MINOR" "$WORK/status-eol.log" \
+    || fail "status --brief: no 'Ending soon' line for PHP $PHP_MINOR" "$WORK/status-eol.log"
 check audit-square audit --square
 check update-check update-check
 check outdated     outdated --square

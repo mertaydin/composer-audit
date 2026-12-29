@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.9.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.10.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -32,6 +32,9 @@ command changes files (after asking); every other command only reads.
 where a
 .I package\-lock.json
 exists) plus an update check. Vulnerabilities are listed with their severity.
+Laravel and PHP versions whose security fixes have ended, or end within 90
+days, are listed after the summary (see
+.BR "END OF SUPPORT" ).
 .TP
 .B update\-check
 Which packages
@@ -134,7 +137,8 @@ Show the result of the last
 .B audit
 run from the run log, without scanning: projects with vulnerabilities,
 with updates (major ones marked), whose update check was blocked by security
-advisories, and those that could not be checked. With
+advisories, those that could not be checked, and Laravel / PHP versions
+whose support has ended or ends soon. With
 .BR \-\-brief ,
 a few lines (used by the shell hook); with
 .BR \-\-history ,
@@ -347,6 +351,11 @@ endoflife.date API). A
 .B file://
 URL or a path is also accepted. Empty disables downloads.
 .TP
+.B php_calendar_url
+Where the PHP support calendar is downloaded from (default: the
+endoflife.date API); the same rules as
+.BR laravel_calendar_url .
+.TP
 .B min_severity
 .BR audit :
 advisories below this severity are muted (shown, but they do not affect
@@ -519,6 +528,38 @@ If the download fails, an older cache is used; without a cache, a list built
 into the package is used and a warning is shown.
 Versions older than the oldest version in the calendar are reported as end
 of life.
+.PP
+The PHP calendar (end of active support and of security fixes per PHP
+version) works the same way, from
+.B php_calendar_url
+into
+.IR ~/.cache/composer\-audit/php\-calendar.json .
+.SH END OF SUPPORT
+.B audit
+checks each project's Laravel version (from
+.IR composer.lock )
+and the PHP version that runs composer for it (its
+.B [project_php]
+binary, or
+.BR php )
+against the two calendars.
+Versions whose security fixes have ended, or end within 90 days, are listed
+after the summary in an
+.B END OF SUPPORT
+box, grouped by version, and written to the run log, so
+.BR status ,
+the shell hook and
+.B digest
+show them as well.
+Every project's support state is also in the
+.B \-\-report
+file.
+They do not change the exit status, and
+.B \-\-notify\-new
+does not send an e\-mail for them.
+.PP
+The PHP checked is the command\-line PHP; a web server may run another
+version.
 .SH SCHEDULED RUNS
 The package installs a systemd timer template that is not enabled by
 default.
@@ -657,6 +698,9 @@ E\-mail and webhook settings (permissions 600).
 .TP
 .I ~/.cache/composer\-audit/laravel\-calendar.json
 Cached Laravel support calendar.
+.TP
+.I ~/.cache/composer\-audit/php\-calendar.json
+Cached PHP support calendar.
 .TP
 .I ~/.local/state/composer\-audit/audit\-state.json
 Vulnerabilities seen in the previous

@@ -25,8 +25,8 @@ final class HtmlReport
     private const BAD = ['VULNERABLE', 'ADVISORY', 'ERROR', 'TIMEOUT', 'INCOMPATIBLE', 'EXPIRED', 'EOL',
         'LARAVEL PHP OUT OF RANGE', 'MAJOR'];
     private const WARN = ['UPDATES AVAILABLE', 'OUTDATED', 'BLOCKED', 'SECURITY', 'HELD BACK', 'REQUIRE', 'UPDATE',
-        'NONE', 'MINOR', 'UNKNOWN'];
-    private const GOOD = ['CLEAN', 'UP TO DATE', 'COMPATIBLE', 'OK', 'APPLIED'];
+        'NONE', 'MINOR', 'UNKNOWN', 'SUPPORT ENDED', 'SUPPORT ENDING'];
+    private const GOOD = ['CLEAN', 'UP TO DATE', 'COMPATIBLE', 'OK', 'APPLIED', 'SUPPORTED'];
 
     /**
      * @param list<array{time: string, scope: string, projects: int, vulnerable: array<string, int>, updates: array<string, int>, unchecked: list<string>, kinds: array<string, array<string, int>>, blocked: list<string>}> $history oldest first
@@ -408,9 +408,10 @@ final class HtmlReport
 
         return match (true) {
             str_contains($l, 'vulnerable'), str_contains($l, 'error'), str_contains($l, 'incompatible'),
-            str_contains($l, 'unchecked'), str_contains($l, 'end of life'), str_contains($l, 'remain') => 'bad',
+            str_contains($l, 'unchecked'), str_contains($l, 'end of life'), str_contains($l, 'remain'),
+            str_contains($l, 'support ended') => 'bad',
             str_contains($l, 'update'), str_contains($l, 'outdated'), str_contains($l, 'blocked'),
-            str_contains($l, 'security') => 'warn',
+            str_contains($l, 'security'), str_contains($l, 'support ends') => 'warn',
             default => 'good',
         };
     }

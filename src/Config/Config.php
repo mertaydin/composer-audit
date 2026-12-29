@@ -49,6 +49,7 @@ final class Config
         'jobs'            => 4,
         'detail_max'      => 30,
         'laravel_calendar_url' => SupportCalendar::DEFAULT_URL,
+        'php_calendar_url' => SupportCalendar::PHP_DEFAULT_URL,
         'min_severity'    => '',
         'ignore'          => [],
     ];
@@ -61,7 +62,7 @@ final class Config
 
     private const INTS = ['timeout', 'jobs', 'detail_max'];
     private const BOOLS = ['php_switch'];
-    private const STRINGS = ['base_dir', 'php_switch_back', 'laravel_calendar_url', 'min_severity'];
+    private const STRINGS = ['base_dir', 'php_switch_back', 'laravel_calendar_url', 'php_calendar_url', 'min_severity'];
 
     /**
      * @param array<string, mixed> $data
@@ -296,5 +297,11 @@ final class Config
     public function laravelCalendarUrl(): string
     {
         return $this->data['laravel_calendar_url'];
+    }
+
+    /** Where the PHP support calendar is downloaded from; empty: never download. */
+    public function phpCalendarUrl(): string
+    {
+        return $this->data['php_calendar_url'];
     }
 }

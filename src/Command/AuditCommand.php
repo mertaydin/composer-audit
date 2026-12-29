@@ -10,11 +10,15 @@ use ComposerAudit\Audit\BlockedUpdate;
 use ComposerAudit\Audit\ComposerAudit;
 use ComposerAudit\Audit\NpmAudit;
 use ComposerAudit\Audit\Severity;
+use ComposerAudit\Laravel\SupportCalendar;
+use ComposerAudit\Php\PhpVersion;
 use ComposerAudit\Process\Process;
+use ComposerAudit\Project\ComposerMeta;
 use ComposerAudit\Process\ProcessResult;
 use ComposerAudit\Project\Project;
 use ComposerAudit\Report\RunLog;
 use ComposerAudit\Runner\Task;
+use ComposerAudit\Support\EndOfSupport;
 use ComposerAudit\Tools\Composer;
 use ComposerAudit\Tools\ErrorSummary;
 
@@ -29,6 +33,10 @@ use ComposerAudit\Tools\ErrorSummary;
  * Exit code: 1 = vulnerabilities found, 2 = some could not be checked, 0 = clean.
  * Pending updates do not affect the exit code. Advisories in the [ignore] list
  * or below min_severity are shown as "muted" and do not count.
+ *
+ * End of support (0.10.0): each project's Laravel version and the PHP it runs
+ * with are checked against the support calendars; ended or soon-ending ones
+ * are listed after the summary. They do not affect the exit code either.
  */
 final class AuditCommand extends ScanCommand
 {
@@ -56,6 +64,11 @@ final class AuditCommand extends ScanCommand
     private array $logKinds = [];
     /** @var list<string> projects whose update check was blocked by advisories */
     private array $logBlocked = [];
+    /** @var list<array{project: string, label: string, level: string, until: string}> end of support */
+    private array $logSupport = [];
+
+    private ?SupportCalendar $laravelCalendar = null;
+    private ?SupportCalendar $phpCalendar = null;
 
     // Counters: Pos = problem found, Neg = clean, Fail = could not be checked
     private int $cPos = 0, $cNeg = 0, $cFail = 0;
@@ -164,6 +177,7 @@ final class AuditCommand extends ScanCommand
         }
 
         $this->addDetails($p, array_merge($cAdvisories, $nAdvisories));
+        $this->checkSupport($p);
 
         $counted = count($cAdvisories) + count($nAdvisories);
         if ($counted > 0) {
@@ -184,6 +198,36 @@ final class AuditCommand extends ScanCommand
             'complete' => $cState !== 'fail' && $nState !== 'fail',
             'found'    => $found,
         ];
+    }
+
+    /** Laravel and PHP end of support: report rows, and the items for the box and the run log */
+    private function checkSupport(Project $p): void
+    {
+        $meta = ComposerMeta::read($p->dir);
+        $php = PhpVersion::forProject($p);
+
+        if ($meta->laravelMajor() !== null) {
+            $this->laravelCalendar ??= SupportCalendar::load($this->config);
+        }
+        if ($php !== '') {
+            $this->phpCalendar ??= SupportCalendar::loadPhp($this->config);
+        }
+
+        $today = date('Y-m-d');
+
+        foreach (EndOfSupport::check($meta, $php, $this->laravelCalendar, $this->phpCalendar, $today) as $item) {
+
+            $this->report->add($p->name, 'support', EndOfSupport::reportStatus($item), '', EndOfSupport::describe($item, $today));
+
+            if ($item['level'] !== '') {
+                $this->logSupport[] = [
+                    'project' => $p->name,
+                    'label'   => $item['label'],
+                    'level'   => $item['level'],
+                    'until'   => (string) $item['status']->until,
+                ];
+            }
+        }
     }
 
     /** One-line description of an advisory (email, state file) */
@@ -440,6 +484,15 @@ final class AuditCommand extends ScanCommand
             $this->summary('yellow', 'Updates: unchecked', $this->uFail, $total);
         }
 
+        $support = EndOfSupport::group($this->logSupport, date('Y-m-d'));
+
+        if ($support[EndOfSupport::ENDED] !== [] || $support[EndOfSupport::ENDING] !== []) {
+            $f->thin();
+            $this->summary('red', 'Support ended', EndOfSupport::projectCount([$support[EndOfSupport::ENDED]]), $total);
+            $this->summary('yellow', 'Support ends ≤ ' . EndOfSupport::SOON_DAYS . ' days',
+                EndOfSupport::projectCount([$support[EndOfSupport::ENDING]]), $total);
+        }
+
         if ($this->ignored + $this->below > 0) {
             $min = $this->filter->minSeverity();
             $muted = implode(', ', array_filter([
@@ -459,6 +512,7 @@ final class AuditCommand extends ScanCommand
         $this->closeSummary();
         $this->printDetails();
         $this->printUpdateNotes();
+        $this->printSupport($support);
         $this->printExpired();
         $this->printErrors();
         $this->writeRunLog();
@@ -553,9 +607,48 @@ final class AuditCommand extends ScanCommand
         $log = RunLog::default();
 
         if (!$log->append($scope, count($this->projects), $this->logVulnerable, $this->logUpdates, $this->logUnchecked,
-            $this->logKinds, $this->logBlocked)) {
+            $this->logKinds, $this->logBlocked, $this->logSupport)) {
             $this->out->colored('yellow', '! Could not write the run log: ' . $log->path());
         }
+    }
+
+    /**
+     * Laravel / PHP versions whose security fixes have ended or end soon.
+     *
+     * @param array{ended: array<string, array{until: string, projects: list<string>}>, ending: array<string, array{until: string, projects: list<string>}>} $groups
+     */
+    private function printSupport(array $groups): void
+    {
+        if ($groups[EndOfSupport::ENDED] === [] && $groups[EndOfSupport::ENDING] === []) {
+            return;
+        }
+
+        $today = date('Y-m-d');
+        $f = $this->frame->withBorder($groups[EndOfSupport::ENDED] !== [] ? 'red' : 'yellow');
+        $f->header('END OF SUPPORT', 'no more security fixes for these versions');
+
+        foreach ($groups[EndOfSupport::ENDED] as $label => $g) {
+            $f->line("✗ {$label}: security fixes ended" . ($g['until'] !== '' ? ' ' . SupportCalendar::date($g['until']) : ''), 'red');
+            $f->wrap(EndOfSupport::names($g['projects'], count($this->projects)), 'light', 3);
+        }
+
+        foreach ($groups[EndOfSupport::ENDING] as $label => $g) {
+            $f->line("! {$label}: security fixes end " . SupportCalendar::date($g['until'])
+                . ' (' . EndOfSupport::inDays(EndOfSupport::daysLeft($g['until'], $today)) . ')', 'yellow');
+            $f->wrap(EndOfSupport::names($g['projects'], count($this->projects)), 'light', 3);
+        }
+
+        $f->thin();
+        $f->wrap('PHP: the version that runs composer for the project (project_php or php). '
+            . 'Schedules: composer-audit laravel · composer-audit php', 'gray');
+
+        foreach ([$this->laravelCalendar, $this->phpCalendar] as $calendar) {
+            if ($calendar?->warning !== null) {
+                $f->line("! {$calendar->name()} calendar: {$calendar->warning} ({$calendar->describe()})", 'yellow');
+            }
+        }
+
+        $f->bottom();
     }
 
     /** [ignore] entries whose date has passed: the advisory counts again */

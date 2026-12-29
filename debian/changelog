@@ -1,3 +1,19 @@
+composer-audit (0.10.0) unstable; urgency=medium
+
+  * audit checks each project's Laravel version and the PHP that runs
+    composer for it against the support calendars, and lists versions
+    whose security fixes have ended or end within 90 days in an
+    END OF SUPPORT box after the summary. The exit code does not change.
+  * The run log records them (support= field), so status, the shell hook
+    and digest show them as well; the --report file has every project's
+    support state.
+  * New PHP support calendar from endoflife.date (php_calendar_url, cached
+    in ~/.cache/composer-audit/php-calendar.json, built-in fallback).
+  * php shows the support state of the installed PHP; doctor shows both
+    calendars.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Mon, 28 Dec 2026 20:00:00 +0300
+
 composer-audit (0.9.0) unstable; urgency=medium
 
   * New digest command: a summary of the audit runs of the last 7 days

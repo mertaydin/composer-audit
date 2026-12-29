@@ -17,6 +17,7 @@ final class SupportStatus
         public readonly string $color,
         public readonly ?string $phpMin = null,   // officially supported PHP range
         public readonly ?string $phpMax = null,
+        public readonly ?string $until = null,     // security fixes end (YYYY-MM-DD)
     ) {
     }
 }

@@ -12,6 +12,8 @@ use ComposerAudit\Cli\Text;
 use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\RunLog;
+use ComposerAudit\Laravel\SupportCalendar;
+use ComposerAudit\Support\EndOfSupport;
 
 /**
  * Result of the last audit run, read from the run log (no scan).
@@ -76,10 +78,12 @@ final class StatusCommand implements Command
         $w = self::BRIEF_WIDTH;
         $clean = self::clean($run);
         $stale = $this->age($run['time']) > self::STALE_AFTER;
+        $support = EndOfSupport::group($run['support'] ?? [], date('Y-m-d'));
+        $eol = $support[EndOfSupport::ENDED] !== [] || $support[EndOfSupport::ENDING] !== [];
         $border = match (true) {
-            $run['vulnerable'] !== []  => 'red',
-            !$clean || $stale          => 'yellow',
-            default                    => 'green',
+            $run['vulnerable'] !== []      => 'red',
+            !$clean || $stale || $eol      => 'yellow',
+            default                        => 'green',
         };
         $b = $out->c($border);
         $r = $out->c('reset');
@@ -121,12 +125,34 @@ final class StatusCommand implements Command
             $section('!', 'Not checked', 'yellow', array_fill_keys($run['unchecked'], 0), '');
         }
 
+        // End of support: "Laravel 10: shop, panel · PHP 8.1: api"
+        foreach ([[EndOfSupport::ENDED, '✗', 'Unsupported', 'red'], [EndOfSupport::ENDING, '!', 'Ending soon', 'yellow']] as [$level, $icon, $label, $color]) {
+            if ($support[$level] === []) {
+                continue;
+            }
+            $parts = [];
+            foreach ($support[$level] as $version => $g) {
+                $date = $level === EndOfSupport::ENDING ? ' on ' . substr(SupportCalendar::date($g['until']), 0, 5) : '';
+                $names = count($g['projects']) >= $run['projects'] && $run['projects'] > 1
+                    ? "all {$run['projects']} projects"
+                    : self::names(array_fill_keys($g['projects'], 0));
+                $parts[] = str_replace(' ', "\u{E000}", $version . $date . ':') . ' ' . $names;
+            }
+            $lines = array_map(
+                static fn (string $l) => str_replace("\u{E000}", ' ', $l),
+                Text::wrap(implode(' · ', $parts), self::BRIEF_WIDTH - 15),
+            );
+            foreach ($lines as $i => $line) {
+                $row(($i === 0 ? Text::pad("{$icon} {$label}", 15) : str_repeat(' ', 15)) . $line, $i === 0 ? $color : 'light');
+            }
+        }
+
         if ($stale) {
             $row('! No run for ' . $this->ago($run['time']) . ': is the timer on?', 'yellow');
             $row("  systemctl list-timers 'composer-audit@*'", 'gray');
         }
 
-        if (!$clean) {
+        if (!$clean || $eol) {
             $rule('├', '┤');
             $row('Details: composer-audit status'
                 . ($run['vulnerable'] !== [] || $run['blocked'] !== [] ? ' · Fix: composer-audit fix' . self::scopeArgs($run['scope']) : ''), 'gray');
@@ -165,6 +191,20 @@ final class StatusCommand implements Command
         $section('↑ Updates available (' . self::plural(count($run['updates']), 'project') . ')', 'yellow', $run['updates'], 'package', $kinds);
         $section('! Update blocked by security advisories (' . self::plural(count($run['blocked']), 'project') . ')', 'yellow', array_fill_keys($run['blocked'], 0), '');
         $section('! Could not be checked (' . self::plural(count($run['unchecked']), 'project') . ')', 'yellow', array_fill_keys($run['unchecked'], 0), '');
+
+        $today = date('Y-m-d');
+        $support = EndOfSupport::group($run['support'] ?? [], $today);
+
+        foreach ($support[EndOfSupport::ENDED] as $version => $g) {
+            $f->line("✗ {$version}: security fixes ended" . ($g['until'] !== '' ? ' ' . SupportCalendar::date($g['until']) : ''), 'red');
+            $f->wrap(EndOfSupport::names($g['projects'], $run['projects']), 'light', 3);
+        }
+
+        foreach ($support[EndOfSupport::ENDING] as $version => $g) {
+            $f->line("! {$version}: security fixes end " . SupportCalendar::date($g['until'])
+                . ' (' . EndOfSupport::inDays(EndOfSupport::daysLeft($g['until'], $today)) . ')', 'yellow');
+            $f->wrap(EndOfSupport::names($g['projects'], $run['projects']), 'light', 3);
+        }
 
         if ($this->age($run['time']) > self::STALE_AFTER) {
             $f->thin();

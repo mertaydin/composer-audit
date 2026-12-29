@@ -322,32 +322,38 @@ final class DoctorCommand implements Command
 
     private function checkLaravelCalendar(Config $config): void
     {
-        $this->section('Laravel support calendar (laravel, php)');
+        $this->section('Support calendars (audit, laravel, php)');
 
-        $url = $config->laravelCalendarUrl();
-        $cache = SupportCalendar::readCache();
         $builtin = 'built-in list from ' . SupportCalendar::date(SupportCalendar::BUILTIN_CHECKED);
 
-        $url !== ''
-            ? $this->info('Source', $url)
-            : $this->info('Source', "downloads disabled (laravel_calendar_url is empty); cache or {$builtin}");
+        foreach ([
+            ['Laravel', SupportCalendar::LARAVEL, $config->laravelCalendarUrl(), 'laravel_calendar_url'],
+            ['PHP', SupportCalendar::PHP, $config->phpCalendarUrl(), 'php_calendar_url'],
+        ] as [$name, $product, $url, $key]) {
 
-        if ($cache === null) {
-            $this->info('Cache', $url !== ''
-                ? "not downloaded yet; the first laravel/php run downloads it ({$builtin} until then)"
-                : "none; using the {$builtin}");
-            return;
+            $cache = SupportCalendar::readCache($product);
+
+            $url !== ''
+                ? $this->info("{$name} source", $url)
+                : $this->info("{$name} source", "downloads disabled ({$key} is empty); cache or {$builtin}");
+
+            if ($cache === null) {
+                $this->info("{$name} cache", $url !== ''
+                    ? "not downloaded yet; the next audit/laravel/php run downloads it ({$builtin} until then)"
+                    : "none; using the {$builtin}");
+                continue;
+            }
+
+            $age = intdiv(time() - $cache['fetched_at'], 86400);
+            $text = 'updated ' . SupportCalendar::date(date('Y-m-d', $cache['fetched_at'])) . " ({$age} days ago), "
+                . count($cache['releases']) . ' versions';
+
+            if ($url !== '' && time() - $cache['fetched_at'] >= SupportCalendar::CACHE_TTL) {
+                $text .= '; refreshed on the next run';
+            }
+
+            $this->ok("{$name} cache", $text);
         }
-
-        $age = intdiv(time() - $cache['fetched_at'], 86400);
-        $text = 'updated ' . SupportCalendar::date(date('Y-m-d', $cache['fetched_at'])) . " ({$age} days ago), "
-            . count($cache['releases']) . ' versions';
-
-        if ($url !== '' && time() - $cache['fetched_at'] >= SupportCalendar::CACHE_TTL) {
-            $text .= '; refreshed on the next laravel/php run';
-        }
-
-        $this->ok('Cache', $text);
     }
 
     private function checkSchedule(): void

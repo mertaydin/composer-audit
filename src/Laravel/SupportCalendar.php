@@ -9,29 +9,35 @@ use ComposerAudit\Config\Config;
 use ComposerAudit\Process\Process;
 
 /**
- * Laravel support calendar: PHP range, end of bug fixes and end of security
- * fixes per major version.
+ * Support calendar of Laravel (per major version: PHP range, end of bug fixes,
+ * end of security fixes) or of PHP itself (per minor version "8.3": end of
+ * active support, end of security fixes).
  *
  * Where the data comes from, in order:
  *
- *   1. The cache (~/.cache/composer-audit/laravel-calendar.json) if it is
- *      younger than CACHE_TTL.
- *   2. The laravel_calendar_url setting (default: the endoflife.date API);
- *      a successful download refreshes the cache.
+ *   1. The cache (~/.cache/composer-audit/laravel-calendar.json or
+ *      php-calendar.json) if it is younger than CACHE_TTL.
+ *   2. The laravel_calendar_url / php_calendar_url setting (default: the
+ *      endoflife.date API); a successful download refreshes the cache.
  *   3. An older cache, if the download failed.
  *   4. The built-in list below, if there is no cache at all.
  *
- * An empty laravel_calendar_url disables downloads: the cache (any age) or the
- * built-in list is used. Versions older than the oldest one in the calendar
- * are treated as end of life.
+ * An empty URL disables downloads: the cache (any age) or the built-in list
+ * is used. Versions older than the oldest one in the calendar are treated as
+ * end of life.
  *
- * When a new Laravel version is released, add a row to BUILTIN and update
- * BUILTIN_CHECKED, so offline installations stay correct too.
+ * When a new Laravel or PHP version is released, add a row to BUILTIN /
+ * PHP_BUILTIN and update BUILTIN_CHECKED, so offline installations stay
+ * correct too.
  */
 final class SupportCalendar
 {
+    public const LARAVEL = 'laravel';
+    public const PHP = 'php';
+
     public const DEFAULT_URL = 'https://endoflife.date/api/v1/products/laravel/';
-    public const BUILTIN_CHECKED = '2026-12-25';
+    public const PHP_DEFAULT_URL = 'https://endoflife.date/api/v1/products/php/';
+    public const BUILTIN_CHECKED = '2026-12-28';
     public const CACHE_TTL = 7 * 86400;
     private const FETCH_TIMEOUT = 5;
 
@@ -49,14 +55,27 @@ final class SupportCalendar
         13 => ['8.3', '8.6', '2027-09-30', '2028-03-17'],
     ];
 
+    /** PHP minor => [-, -, active support ends, security fixes end] (source: endoflife.date) */
+    public const PHP_BUILTIN = [
+        '7.4' => [null, null, '2021-11-28', '2022-11-28'],
+        '8.0' => [null, null, '2022-11-26', '2023-11-26'],
+        '8.1' => [null, null, '2023-11-25', '2025-12-31'],
+        '8.2' => [null, null, '2024-12-31', '2026-12-31'],
+        '8.3' => [null, null, '2025-12-31', '2027-12-31'],
+        '8.4' => [null, null, '2026-12-31', '2028-12-31'],
+        '8.5' => [null, null, '2027-12-31', '2029-12-31'],
+    ];
+
     /**
-     * @param array<int, array{0: ?string, 1: ?string, 2: string, 3: string}> $releases
+     * @param string $product LARAVEL or PHP
+     * @param array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}> $releases
      * @param string $origin ORIGIN_* constant
      * @param string $date YYYY-MM-DD the data was downloaded / checked
      * @param string|null $warning why fresh data could not be used
      * @param string $url where the data was downloaded from ('' for the built-in list)
      */
     private function __construct(
+        public readonly string $product,
         public readonly array $releases,
         public readonly string $origin,
         public readonly string $date,
@@ -65,39 +84,57 @@ final class SupportCalendar
     ) {
     }
 
+    /** The Laravel calendar */
     public static function load(Config $config): self
     {
-        $url = $config->laravelCalendarUrl();
-        $cache = self::readCache();
+        return self::loadProduct(self::LARAVEL, $config->laravelCalendarUrl());
+    }
+
+    /** The PHP calendar */
+    public static function loadPhp(Config $config): self
+    {
+        return self::loadProduct(self::PHP, $config->phpCalendarUrl());
+    }
+
+    private static function loadProduct(string $product, string $url): self
+    {
+        $cache = self::readCache($product);
 
         if ($url === '') {
             return $cache !== null
-                ? new self($cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), null, $cache['url'])
-                : self::builtin();
+                ? new self($product, $cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), null, $cache['url'])
+                : self::builtin(null, $product);
         }
 
         if ($cache !== null && $cache['url'] === $url && time() - $cache['fetched_at'] < self::CACHE_TTL) {
-            return new self($cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), null, $url);
+            return new self($product, $cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), null, $url);
         }
 
         $error = '';
-        $releases = self::download($url, $error);
+        $releases = self::download($product, $url, $error);
 
         if ($releases !== null) {
-            self::writeCache($url, $releases);
-            return new self($releases, self::ORIGIN_DOWNLOADED, date('Y-m-d'), null, $url);
+            self::writeCache($product, $url, $releases);
+            return new self($product, $releases, self::ORIGIN_DOWNLOADED, date('Y-m-d'), null, $url);
         }
 
         if ($cache !== null) {
-            return new self($cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), "update failed: {$error}", $cache['url']);
+            return new self($product, $cache['releases'], self::ORIGIN_CACHE, date('Y-m-d', $cache['fetched_at']), "update failed: {$error}", $cache['url']);
         }
 
-        return self::builtin("download failed: {$error}");
+        return self::builtin("download failed: {$error}", $product);
     }
 
-    public static function builtin(?string $warning = null): self
+    public static function builtin(?string $warning = null, string $product = self::LARAVEL): self
     {
-        return new self(self::BUILTIN, self::ORIGIN_BUILTIN, self::BUILTIN_CHECKED, $warning);
+        return new self($product, $product === self::PHP ? self::PHP_BUILTIN : self::BUILTIN,
+            self::ORIGIN_BUILTIN, self::BUILTIN_CHECKED, $warning);
+    }
+
+    /** "Laravel" / "PHP" */
+    public function name(): string
+    {
+        return $this->product === self::PHP ? 'PHP' : 'Laravel';
     }
 
     /** "endoflife.date, updated 25.12.2026" style description for the screen. */
@@ -113,45 +150,67 @@ final class SupportCalendar
         return "{$source}, updated " . self::date($this->date);
     }
 
-    public function status(?int $major, ?string $today = null): SupportStatus
+    /**
+     * Support status of a version: a Laravel major (12) or a PHP minor ("8.3";
+     * a full version such as "8.3.6" is cut to the minor).
+     */
+    public function status(int|string|null $version, ?string $today = null): SupportStatus
     {
         $today ??= date('Y-m-d');
+        $key = $this->key($version);
 
-        if ($major === null) {
+        if ($key === null) {
             return new SupportStatus(SupportStatus::UNKNOWN, '? Version unknown', 'yellow');
         }
 
-        if (isset($this->releases[$major])) {
+        if (isset($this->releases[$key])) {
 
-            [$phpMin, $phpMax, $bugfix, $security] = $this->releases[$major];
+            [$phpMin, $phpMax, $bugfix, $security] = $this->releases[$key];
             $show = self::date($security);
 
             return match (true) {
-                $today > $security => new SupportStatus(SupportStatus::EOL, "✗ Support ended {$show}", 'red', $phpMin, $phpMax),
-                $today > $bugfix   => new SupportStatus(SupportStatus::SECURITY, "! Security → {$show}", 'yellow', $phpMin, $phpMax),
-                default            => new SupportStatus(SupportStatus::OK, "✓ Active → {$show}", 'green', $phpMin, $phpMax),
+                $today > $security => new SupportStatus(SupportStatus::EOL, "✗ Support ended {$show}", 'red', $phpMin, $phpMax, $security),
+                $today > $bugfix   => new SupportStatus(SupportStatus::SECURITY, "! Security → {$show}", 'yellow', $phpMin, $phpMax, $security),
+                default            => new SupportStatus(SupportStatus::OK, "✓ Active → {$show}", 'green', $phpMin, $phpMax, $security),
             };
         }
 
-        if ($this->releases !== [] && $major < min(array_keys($this->releases))) {
+        $keys = array_map('strval', array_keys($this->releases));
+        usort($keys, 'version_compare');
+
+        if ($keys !== [] && version_compare((string) $key, $keys[0], '<')) {
             return new SupportStatus(SupportStatus::EOL, '✗ Support ended', 'red');
         }
 
         return new SupportStatus(SupportStatus::UNKNOWN, '? Not in calendar', 'yellow');
     }
 
+    /** Calendar key of a version: 12 for Laravel, "8.3" for PHP; null if unusable */
+    public function key(int|string|null $version): int|string|null
+    {
+        if ($version === null || $version === '') {
+            return null;
+        }
+
+        if ($this->product === self::PHP) {
+            return preg_match('/^(\d+\.\d+)/', (string) $version, $m) ? $m[1] : null;
+        }
+
+        return preg_match('/^(\d+)/', (string) $version, $m) ? (int) $m[1] : null;
+    }
+
     /**
-     * The newest $count majors, for the schedule shown under the table.
+     * The newest $count versions, for the schedule shown under the table.
      *
-     * @return array<int, array{0: ?string, 1: ?string, 2: string, 3: string}>
+     * @return array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}>
      */
     public function latest(int $count): array
     {
         $releases = $this->releases;
-        krsort($releases);
+        uksort($releases, static fn ($a, $b) => version_compare((string) $b, (string) $a));
 
         $latest = array_slice($releases, 0, $count, true);
-        ksort($latest);
+        uksort($latest, static fn ($a, $b) => version_compare((string) $a, (string) $b));
 
         return $latest;
     }
@@ -164,8 +223,8 @@ final class SupportCalendar
 
     // ---------------- download ----------------
 
-    /** @return array<int, array{0: ?string, 1: ?string, 2: string, 3: string}>|null */
-    private static function download(string $url, string &$error): ?array
+    /** @return array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}>|null */
+    private static function download(string $product, string $url, string &$error): ?array
     {
         $body = self::fetch($url, $error);
 
@@ -174,7 +233,7 @@ final class SupportCalendar
         }
 
         $data = Json::decode($body);
-        $releases = $data === null ? null : self::parse($data);
+        $releases = $data === null ? null : self::parse($data, $product);
 
         if ($releases === null) {
             $error = 'unexpected response format';
@@ -260,10 +319,12 @@ final class SupportCalendar
      * support / eol). Rows without a usable major version or end-of-life date
      * are skipped; null if nothing usable remains.
      *
+     * PHP rows are keyed "8.3" and have no PHP range.
+     *
      * @param array<mixed> $data
-     * @return array<int, array{0: ?string, 1: ?string, 2: string, 3: string}>|null
+     * @return array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}>|null
      */
-    public static function parse(array $data): ?array
+    public static function parse(array $data, string $product = self::LARAVEL): ?array
     {
         $rows = $data['result']['releases'] ?? $data;
 
@@ -284,6 +345,13 @@ final class SupportCalendar
             $security = $row['eolFrom'] ?? $row['eol'] ?? null;
             $bugfix = $row['eoasFrom'] ?? $row['support'] ?? null;
 
+            if ($product === self::PHP) {
+                if (preg_match('/^\d+\.\d+$/', $major) && $isDate($security)) {
+                    $releases[$major] = [null, null, $isDate($bugfix) ? $bugfix : $security, $security];
+                }
+                continue;
+            }
+
             if (!preg_match('/^\d+$/', $major) || !$isDate($security)) {
                 continue;
             }
@@ -303,24 +371,24 @@ final class SupportCalendar
             return null;
         }
 
-        ksort($releases);
+        uksort($releases, static fn ($a, $b) => version_compare((string) $a, (string) $b));
 
         return $releases;
     }
 
     // ---------------- cache ----------------
 
-    public static function cacheFile(): string
+    public static function cacheFile(string $product = self::LARAVEL): string
     {
         $base = getenv('XDG_CACHE_HOME') ?: (getenv('HOME') ?: '/root') . '/.cache';
 
-        return $base . '/composer-audit/laravel-calendar.json';
+        return $base . '/composer-audit/' . ($product === self::PHP ? 'php' : 'laravel') . '-calendar.json';
     }
 
-    /** @return array{url: string, fetched_at: int, releases: array<int, array{0: ?string, 1: ?string, 2: string, 3: string}>}|null */
-    public static function readCache(): ?array
+    /** @return array{url: string, fetched_at: int, releases: array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}>}|null */
+    public static function readCache(string $product = self::LARAVEL): ?array
     {
-        $file = self::cacheFile();
+        $file = self::cacheFile($product);
         $data = is_file($file) ? Json::decode((string) @file_get_contents($file)) : null;
 
         if (!is_array($data) || !is_int($data['fetched_at'] ?? null) || !is_array($data['releases'] ?? null)) {
@@ -329,9 +397,11 @@ final class SupportCalendar
 
         $releases = [];
 
+        $pattern = $product === self::PHP ? '/^\d+\.\d+$/' : '/^\d+$/';
+
         foreach ($data['releases'] as $major => $row) {
-            if (is_array($row) && count($row) === 4 && preg_match('/^\d+$/', (string) $major)) {
-                $releases[(int) $major] = array_values($row);
+            if (is_array($row) && count($row) === 4 && preg_match($pattern, (string) $major)) {
+                $releases[$product === self::PHP ? (string) $major : (int) $major] = array_values($row);
             }
         }
 
@@ -342,10 +412,10 @@ final class SupportCalendar
         return ['url' => (string) ($data['url'] ?? ''), 'fetched_at' => $data['fetched_at'], 'releases' => $releases];
     }
 
-    /** @param array<int, array{0: ?string, 1: ?string, 2: string, 3: string}> $releases */
-    private static function writeCache(string $url, array $releases): void
+    /** @param array<int|string, array{0: ?string, 1: ?string, 2: string, 3: string}> $releases */
+    private static function writeCache(string $product, string $url, array $releases): void
     {
-        $file = self::cacheFile();
+        $file = self::cacheFile($product);
         $dir = dirname($file);
 
         if (!is_dir($dir) && !@mkdir($dir, 0700, true)) {

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Report;
 
+use ComposerAudit\Laravel\SupportCalendar;
+use ComposerAudit\Support\EndOfSupport;
+
 /**
  * digest --report FILE.html, and the attachment of the digest e-mail: the
  * same self-contained page style as HtmlReport (inline CSS and SVG, no
@@ -99,8 +102,19 @@ final class DigestHtml
         $title = 'Now <small class="hint">last run ' . HtmlReport::e(date('d.m H:i', (int) strtotime($run['time'])))
             . ' · ' . HtmlReport::e(Digest::scope($run['scope'])) . ' · ' . $run['projects'] . ' projects</small>';
 
+        // End of support per project: "SUPPORT ENDED Laravel 10"
+        $support = [];
+        foreach (EndOfSupport::group($run['support'] ?? [], date('Y-m-d', $this->digest->now)) as $level => $groups) {
+            foreach ($groups as $version => $g) {
+                foreach ($g['projects'] as $p) {
+                    $support[$p][] = HtmlReport::badge($level === EndOfSupport::ENDED ? 'SUPPORT ENDED' : 'SUPPORT ENDING')
+                        . ' ' . HtmlReport::e($version . ($level === EndOfSupport::ENDING ? ', ' . SupportCalendar::date($g['until']) : ''));
+                }
+            }
+        }
+
         $projects = array_unique([...array_keys($run['vulnerable']), ...array_keys($run['updates']),
-            ...$run['blocked'], ...$run['unchecked']]);
+            ...$run['blocked'], ...$run['unchecked'], ...array_keys($support)]);
 
         if ($projects === []) {
             return '<section><h2>' . $title . '</h2><p class="banner good"><span aria-hidden="true">✓</span> All '
@@ -118,7 +132,8 @@ final class DigestHtml
                     . (isset($run['kinds'][$p]) ? '<div class="detail">' . HtmlReport::e(Digest::kinds($run['kinds'][$p])) . '</div>' : '')
                 : '';
             $notes = (in_array($p, $run['blocked'], true) ? HtmlReport::badge('BLOCKED') . ' ' : '')
-                . (in_array($p, $run['unchecked'], true) ? HtmlReport::badge('ERROR') . ' not checked' : '');
+                . (in_array($p, $run['unchecked'], true) ? HtmlReport::badge('ERROR') . ' not checked' : '')
+                . (isset($support[$p]) ? '<div>' . implode('</div><div>', $support[$p]) . '</div>' : '');
 
             $rows .= '<tr><th scope="row">' . HtmlReport::e($p) . '</th><td>' . $vuln . '</td><td>' . $upd
                 . '</td><td>' . $notes . '</td></tr>';

@@ -7,6 +7,7 @@ namespace ComposerAudit\Command;
 use ComposerAudit\Audit\PlatformCheck;
 use ComposerAudit\Laravel\SupportCalendar;
 use ComposerAudit\Laravel\SupportStatus;
+use ComposerAudit\Php\PhpVersion;
 use ComposerAudit\Process\Process;
 use ComposerAudit\Project\ComposerMeta;
 use ComposerAudit\Project\Project;
@@ -29,9 +30,6 @@ final class PhpCommand extends ScanCommand
     private string $installedPhp = '';
     private string $phpPath = '';
     private ?SupportCalendar $calendar = null;
-
-    /** @var array<string, string> PHP path => version */
-    private array $versions = [];
 
     private int $ok = 0;
     private int $bad = 0;
@@ -68,6 +66,18 @@ final class PhpCommand extends ScanCommand
             'Installed PHP: ' . ($this->installedPhp !== '' ? $this->installedPhp : 'not found') . "  ({$this->phpPath})",
             'white',
         );
+
+        if ($this->installedPhp !== '') {
+            $calendar = SupportCalendar::loadPhp($this->config);
+            $status = $calendar->status($this->installedPhp);
+            $this->frame->line('PHP support:   ' . match ($status->state) {
+                SupportStatus::EOL      => 'security fixes ended' . ($status->until !== null ? ' ' . SupportCalendar::date($status->until) : '') . ': upgrade PHP',
+                SupportStatus::SECURITY => 'security fixes only, until ' . SupportCalendar::date((string) $status->until),
+                SupportStatus::OK       => 'active, security fixes until ' . SupportCalendar::date((string) $status->until),
+                default                 => 'not in the PHP calendar (' . $calendar->describe() . ')',
+            }, $status->color);
+        }
+
         $this->frame->thin();
     }
 
@@ -268,16 +278,7 @@ final class PhpCommand extends ScanCommand
 
     private function phpVersion(string $binary): string
     {
-        if ($binary === '') {
-            return '';
-        }
-
-        if (!isset($this->versions[$binary])) {
-            $r = Process::run([$binary, '-r', 'echo PHP_VERSION;'], null, 10);
-            $this->versions[$binary] = $r->ok() ? trim($r->stdout) : '';
-        }
-
-        return $this->versions[$binary];
+        return PhpVersion::of($binary);
     }
 
     /** "8.3.38" → 803 */

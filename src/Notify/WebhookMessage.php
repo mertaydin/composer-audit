@@ -15,7 +15,8 @@ use ComposerAudit\Report\Report;
 final class WebhookMessage
 {
     /** Project rows that are not worth a chat line */
-    private const QUIET = ['CLEAN', 'UP TO DATE', 'COMPATIBLE', 'SKIPPED', 'NOT LARAVEL', 'IGNORED', 'BELOW MIN SEVERITY'];
+    private const QUIET = ['CLEAN', 'UP TO DATE', 'COMPATIBLE', 'SKIPPED', 'NOT LARAVEL', 'IGNORED', 'BELOW MIN SEVERITY',
+        'SUPPORTED', 'SECURITY ONLY'];
 
     /**
      * @param array<string, string> $facts label => value

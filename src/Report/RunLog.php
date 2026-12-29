@@ -17,6 +17,10 @@ namespace ComposerAudit\Report;
  * composer refused because of security advisories. kinds and blocked were
  * added in 0.6.0; older lines simply lack them.
  *
+ * support (0.10.0): Laravel / PHP versions whose security fixes have ended or
+ * end soon, as project:label:level:until, e.g.
+ * support=shop:Laravel%2010:ended:2025-02-04,api:PHP%208.2:ending:2026-12-31
+ *
  * Fields are "key=value", separated by two spaces; project names are
  * URL-encoded so they cannot break the format. Over 1 MB the file is moved to
  * audit.log.1 (the previous .1 is dropped).
@@ -52,9 +56,10 @@ final class RunLog
      * @param list<string> $unchecked projects with a failed check
      * @param array<string, array<string, int>> $kinds project => [patch, minor, major, other => count]
      * @param list<string> $blocked projects whose update check was blocked by advisories
+     * @param list<array{project: string, label: string, level: string, until: string}> $support end of support
      */
     public function append(string $scope, int $projects, array $vulnerable, array $updates, array $unchecked,
-                           array $kinds = [], array $blocked = []): bool
+                           array $kinds = [], array $blocked = [], array $support = []): bool
     {
         $list = static fn (array $items): string => implode(',', array_map(
             static fn ($k, $v) => rawurlencode((string) $k) . ':' . $v,
@@ -79,6 +84,11 @@ final class RunLog
                 $kinds,
             )),
             'blocked=' . implode(',', array_map('rawurlencode', $blocked)),
+            'support=' . implode(',', array_map(
+                static fn (array $x): string => implode(':', array_map('rawurlencode',
+                    [$x['project'], $x['label'], $x['level'], $x['until']])),
+                $support,
+            )),
         ]) . "\n";
 
         $dir = dirname($this->file);
@@ -228,6 +238,13 @@ final class RunLog
             return $out;
         };
 
+        $support = [];
+
+        foreach (array_filter(explode(',', $fields['support'] ?? ''), 'strlen') as $item) {
+            $p = array_map('rawurldecode', array_pad(explode(':', $item, 4), 4, ''));
+            $support[] = ['project' => $p[0], 'label' => $p[1], 'level' => $p[2], 'until' => $p[3]];
+        }
+
         return [
             'time'       => $m[1],
             'scope'      => rawurldecode($fields['scope'] ?? ''),
@@ -237,6 +254,7 @@ final class RunLog
             'unchecked'  => $names($fields['failed'] ?? ''),
             'kinds'      => $kinds($fields['kinds'] ?? ''),
             'blocked'    => $names($fields['blocked'] ?? ''),
+            'support'    => $support,
         ];
     }
 }

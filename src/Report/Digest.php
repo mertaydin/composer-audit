@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ComposerAudit\Report;
 
+use ComposerAudit\Laravel\SupportCalendar;
+use ComposerAudit\Support\EndOfSupport;
 use ComposerAudit\Audit\UpdateCheck;
 
 /**
@@ -234,6 +236,16 @@ final class Digest
 
         if ($run['unchecked'] !== []) {
             $l[] = ['yellow', '! Could not be checked: ' . implode(', ', $run['unchecked'])];
+        }
+
+        $support = EndOfSupport::group($run['support'] ?? [], date('Y-m-d', $this->now));
+
+        foreach ($support[EndOfSupport::ENDED] as $version => $g) {
+            $l[] = ['red', "✗ Support ended, {$version}: " . EndOfSupport::names($g['projects'], $run['projects'])];
+        }
+
+        foreach ($support[EndOfSupport::ENDING] as $version => $g) {
+            $l[] = ['yellow', "! Support ends " . SupportCalendar::date($g['until']) . ", {$version}: " . EndOfSupport::names($g['projects'], $run['projects'])];
         }
 
         $l[] = ['#', 'This period: ' . self::plural(count($this->runs), 'run') . ' · ' . $this->scopes()];

@@ -89,6 +89,31 @@ composer-audit test-email                                    # test the e-mail s
 composer-audit test-webhook                                  # test WEBHOOK_URL
 ```
 
+### End of support (Laravel and PHP)
+
+`audit` also checks each project's Laravel version (from `composer.lock`) and
+the PHP that runs composer for it (`[project_php]`, or `php`). Versions whose
+security fixes have ended, or end within 90 days, are listed after the
+summary:
+
+```
+╔══════════════════════════════════════════════════════════════════════════╗
+║                              END OF SUPPORT                              ║
+║                no more security fixes for these versions                 ║
+╠══════════════════════════════════════════════════════════════════════════╣
+║ ✗ Laravel 10: security fixes ended 04.02.2025                            ║
+║    shop, panel                                                           ║
+║ ! PHP 8.2: security fixes end 31.12.2026 (in 3 days)                     ║
+║    all 6 projects                                                        ║
+╚══════════════════════════════════════════════════════════════════════════╝
+```
+
+They go into the run log too, so `status`, the shell hook and `digest` show
+them, and every project's support state is in the `--report` file. The exit
+code does not change, and `--notify-new` does not send an e-mail for them.
+The dates come from the Laravel and PHP calendars (see
+[Laravel and PHP support calendars](#laravel-and-php-support-calendars)).
+
 ### HTML report
 
 `--report FILE.html` writes one self-contained page: no JavaScript and nothing
@@ -295,6 +320,8 @@ has finished, at the next prompt (any command, `cd` or an empty Enter):
 ╭─ composer-audit ─────────────────── 27.12 09:00 (2 h ago) · favorites ─╮
 │ ✗ Vulnerable   shop (3), api (1)                                       │
 │ ↑ Updates      panel (2), web (5), blog (1)                            │
+│ ✗ Unsupported  Laravel 10: shop, panel                                 │
+│ ! Ending soon  PHP 8.2 on 31.12: all 6 projects                        │
 ├────────────────────────────────────────────────────────────────────────┤
 │ Details: composer-audit status                                         │
 ╰────────────────────────────────────────────────────────────────────────╯
@@ -379,14 +406,16 @@ With `php_switch = true`, the system PHP is also switched temporarily
 (`sudo -n update-alternatives`) while `[project_php]` projects are processed;
 off by default.
 
-### Laravel support calendar
+### Laravel and PHP support calendars
 
-`laravel` and `php` need the support dates and PHP range of each Laravel
-version. They are downloaded from the [endoflife.date](https://endoflife.date/laravel)
-API and cached for 7 days in `~/.cache/composer-audit/laravel-calendar.json`.
+`laravel`, `php` and the end-of-support check of `audit` need the support
+dates of each Laravel and PHP version. They are downloaded from the
+[endoflife.date](https://endoflife.date/laravel) API and cached for 7 days in
+`~/.cache/composer-audit/laravel-calendar.json` and `php-calendar.json`.
 If the download fails, the cache or a list built into the package is used, and
-the screen says so. `laravel_calendar_url` changes the source (a `file://` URL
-works for offline machines); an empty value disables downloads.
+the screen says so. `laravel_calendar_url` and `php_calendar_url` change the
+source (a `file://` URL works for offline machines); an empty value disables
+downloads.
 
 ## Short flags
 
@@ -416,8 +445,9 @@ src/Audit/                  composer / npm / dry-run / outdated output parsers,
                             AdvisoryFilter ([ignore], min_severity), AuditState (--notify-new),
                             Version (semver kinds, affected ranges), BlockedUpdate (composer 2.9+)
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
-src/Php/                    system PHP switching via update-alternatives
-src/Laravel/                Laravel release schedule and support status
+src/Php/                    system PHP switching via update-alternatives, PHP version of a binary
+src/Laravel/                Laravel and PHP support calendars (endoflife.date) and support status
+src/Support/                EndOfSupport (audit's end-of-support check, also read by status / digest)
 src/Report/                 --report (md / csv / json / html), RunLog (audit.log for status),
                             Digest + DigestHtml (digest)
 src/Notify/                 mail.conf, e-mail (curl SMTP or sendmail), webhooks (Slack, Teams, ...)
@@ -441,8 +471,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.9.0_all.deb
-sudo apt install ./dist/composer-audit_0.9.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.10.0_all.deb
+sudo apt install ./dist/composer-audit_0.10.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -505,9 +535,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.9.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.9.0"
-git tag v0.9.0
+echo 0.10.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.10.0"
+git tag v0.10.0
 git push && git push --tags
 ```
 
@@ -531,21 +561,20 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.9.0 "Description of changes"      # new changelog entry
+dch -v 0.10.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.9.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.10.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
 - more ecosystems (pip-audit, govulncheck, container images)
-- Laravel / PHP end-of-support warnings in the terminal summary
 
 ## License
 
