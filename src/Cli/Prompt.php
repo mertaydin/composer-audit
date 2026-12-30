@@ -56,8 +56,9 @@ final class Prompt
     /**
      * Line answer; the default text is pre-filled and editable
      * (via bash's readline: arrow keys, delete, Enter = accept as is).
+     * With $allowEmpty an emptied line is an answer, not "keep the default".
      */
-    public function line(Frame $frame, string $question, string $default, string $border): string
+    public function line(Frame $frame, string $question, string $default, string $border, bool $allowEmpty = false): string
     {
         if ($this->auto) {
             $frame->line("{$question}{$default} (auto)", 'yellow');
@@ -91,7 +92,7 @@ final class Prompt
             Signals::exitCancelled($this->out);
         }
 
-        return $answer !== '' ? $answer : $default;
+        return $answer !== '' || $allowEmpty ? $answer : $default;
     }
 
     /** Puts the terminal in single-key (non-line) mode and reads one key. */

@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.10.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.10.1" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -121,7 +121,10 @@ scheduled runs. Changes nothing.
 .B init
 First\-time setup, asked step by step in a terminal: the projects folder,
 favorites (both saved to
-.IR ~/.config/composer\-audit/config.ini ),
+.IR ~/.config/composer\-audit/config.ini ;
+delete the favorites line, or type
+.BR \- ,
+for no favorites),
 the e\-mail address and webhook URL for new advisories
 .RI ( mail.conf ,
 permissions 600), the systemd timer for the current user with

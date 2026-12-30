@@ -1,3 +1,11 @@
+composer-audit (0.10.1) unstable; urgency=medium
+
+  * init: the favorites list can be cleared. Deleting the whole line (or
+    typing -) saves no favorites, so the scheduled scan checks every
+    project; before, an empty answer kept the old list.
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Wed, 30 Dec 2026 12:00:00 +0300
+
 composer-audit (0.10.0) unstable; urgency=medium
 
   * audit checks each project's Laravel version and the PHP that runs

@@ -136,10 +136,18 @@ final class InitCommand implements Command
             $byLower[strtolower($n)] = $n;
         }
 
+        if ($config->favorites() !== []) {
+            $f->wrap('Edit the list; delete it all (or type -) for no favorites.', 'gray');
+        }
+
         while (true) {
-            $answer = $this->prompt->line($f, 'Favorites: ', implode(', ', $config->favorites()), 'cyan');
+            $answer = $this->prompt->line($f, 'Favorites: ', implode(', ', $config->favorites()), 'cyan', true);
             $chosen = [];
             $unknown = [];
+
+            if (in_array(strtolower(trim($answer)), ['-', 'none'], true)) {
+                $answer = '';
+            }
 
             foreach (preg_split('/[\s,]+/', $answer, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $name) {
                 if ($names === [] || isset($byLower[strtolower($name)])) {
