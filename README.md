@@ -246,12 +246,19 @@ its constraint, instead of a generic error, and `fix` shows the way out.
 
 ### Tab completion
 
-The package ships a bash completion script: commands, options, directories
-for `--dir`, files for `--config` / `--report`, and project names for `--only`
-(also after a comma: `--only shop,ap<Tab>`). It is loaded by the
-`bash-completion` package (installed on Ubuntu by default); open a new shell
+The package ships completion for bash, zsh and fish: commands, options,
+directories for `--dir`, files for `--config` / `--report`, and project names
+for `--only` (also after a comma: `--only shop,ap<Tab>`). Open a new shell
 after installing. `composer-audit projects --names` prints the plain project
 list it uses.
+
+- **bash**: loaded by the `bash-completion` package (installed on Ubuntu by
+  default).
+- **zsh**: `/usr/share/zsh/vendor-completions` is in zsh's `fpath` on
+  Debian and Ubuntu; `~/.zshrc` needs `autoload -Uz compinit && compinit`
+  (most setups, including Oh My Zsh, already have it). If Tab still shows
+  nothing, run `rm -f ~/.zcompdump*` and open a new shell.
+- **fish**: loaded on demand, nothing to set up.
 
 On Ubuntu, root's `~/.bashrc` does not load `bash-completion`, so Tab does
 nothing in a root shell (`sudo -i`) for any command. Load it for the current
@@ -329,6 +336,17 @@ has finished, at the next prompt (any command, `cd` or an empty Enter):
 
 The border is red when the last run found vulnerabilities, yellow for updates
 or projects that could not be checked, green when everything is clean.
+
+To keep it on screen, for example in a spare terminal tab or a tmux pane:
+
+```bash
+composer-audit status --watch            # the full status
+composer-audit status --watch --brief    # the small box
+```
+
+It redraws when a run finishes, shows `● Scan running` while the scheduled
+scan is running, and keeps the "x minutes ago" up to date. Ctrl+C quits and
+gives the terminal back as it was.
 
 For example, favorites every 3 hours, shown in the terminal, with an e-mail
 for new vulnerabilities:
@@ -471,8 +489,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.10.1_all.deb
-sudo apt install ./dist/composer-audit_0.10.1_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.11.0_all.deb
+sudo apt install ./dist/composer-audit_0.11.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -489,6 +507,8 @@ Installed files:
 /usr/lib/systemd/system/composer-audit@.{service,timer}          (not enabled)
 /usr/lib/systemd/system/composer-audit-digest@.{service,timer}   (not enabled)
 /usr/share/bash-completion/completions/composer-audit
+/usr/share/zsh/vendor-completions/_composer-audit
+/usr/share/fish/vendor_completions.d/composer-audit.fish
 ```
 
 The manual page is [`packaging/composer-audit.1`](packaging/composer-audit.1);
@@ -535,9 +555,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.10.1 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.10.1"
-git tag v0.10.1
+echo 0.11.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.11.0"
+git tag v0.11.0
 git push && git push --tags
 ```
 
@@ -561,14 +581,14 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.10.1 "Description of changes"      # new changelog entry
+dch -v 0.11.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.10.1~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.11.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 

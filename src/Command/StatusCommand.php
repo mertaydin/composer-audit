@@ -13,6 +13,8 @@ use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\RunLog;
 use ComposerAudit\Laravel\SupportCalendar;
+use ComposerAudit\Process\Process;
+use ComposerAudit\Runner\Signals;
 use ComposerAudit\Support\EndOfSupport;
 
 /**
@@ -21,6 +23,8 @@ use ComposerAudit\Support\EndOfSupport;
  *   status            last run, as a frame
  *   status --brief    a few lines, for the shell hook
  *   status --history  the last 20 runs
+ *   status --watch    stays open and redraws when a run finishes (Ctrl+C quits);
+ *                     with --brief it watches the small box
  *
  * Exit code: 1 = the last run found vulnerabilities, 0 = otherwise.
  */
@@ -35,6 +39,12 @@ final class StatusCommand implements Command
     /** Inner width of the --brief box (fits an 80-column terminal) */
     private const BRIEF_WIDTH = 70;
 
+    /** --watch: how often the run log is checked (seconds) */
+    private const WATCH_POLL = 2;
+
+    /** --watch: redraw at least this often, so "x minutes ago" stays right (seconds) */
+    private const WATCH_REDRAW = 30;
+
     public function __construct(private RunLog $log)
     {
     }
@@ -43,6 +53,10 @@ final class StatusCommand implements Command
     {
         if ($args->has('history')) {
             return $this->history($out);
+        }
+
+        if ($args->has('watch')) {
+            return $this->watch($out, $args->has('brief'));
         }
 
         $run = $this->log->last()[0] ?? null;
@@ -219,6 +233,103 @@ final class StatusCommand implements Command
         $f->line('History: composer-audit status --history', 'gray');
         $f->line('Log:     ' . $this->log->path(), 'gray');
         $f->bottom();
+    }
+
+    /**
+     * Keeps the status on screen: redraws when the run log changes, when a
+     * scheduled scan starts or ends, and every WATCH_REDRAW seconds.
+     * Uses the terminal's alternate screen, so the shell comes back as it was.
+     */
+    private function watch(Output $out, bool $brief): int
+    {
+        if (!$out->isTty()) {
+            $out->error('status --watch needs a terminal.');
+            return 2;
+        }
+
+        Signals::install();
+
+        $leave = static function (): void {
+            fwrite(STDOUT, "\033[?25h\033[?1049l");   // cursor back, main screen back
+        };
+        $out->write("\033[?1049h\033[?25l");
+        register_shutdown_function($leave);
+
+        $unit = self::scanUnit();
+        $seen = null;
+        $drawn = 0;
+
+        while (!Signals::interrupted()) {
+            $running = $unit !== null && self::active($unit);
+            $state = $this->logState() . '|' . (int) $running;
+
+            if ($state !== $seen || time() - $drawn >= self::WATCH_REDRAW) {
+                $screen = $out->capture(function () use ($out, $brief, $running, $unit): void {
+                    $run = $this->log->last()[0] ?? null;
+
+                    if ($run === null) {
+                        $f = new Frame($out);
+                        $f->header('LAST AUDIT RUN', 'waiting for the first run');
+                        $f->line('No audit run recorded yet (' . $this->log->path() . ').', 'light');
+                        $f->bottom();
+                    } elseif ($brief) {
+                        $this->brief($out, $run);
+                    } else {
+                        $this->full($out, $run);
+                    }
+
+                    $out->line();
+                    if ($running) {
+                        $out->colored('cyan', '● Scan running (' . $unit . ')');
+                    }
+                    $out->colored('gray', 'Watching · updated ' . date('H:i:s') . ' · Ctrl+C to quit');
+                });
+
+                // Home, every line cleared to its end, then the rest of the screen: no flicker
+                $out->write("\033[H" . str_replace("\n", "\033[K\n", $screen) . "\033[J");
+                $seen = $state;
+                $drawn = time();
+            }
+
+            for ($i = 0; $i < self::WATCH_POLL * 4 && !Signals::interrupted(); $i++) {
+                usleep(250000);
+            }
+        }
+
+        $leave();
+        Signals::restore();
+
+        return 0;
+    }
+
+    /** Size and modification time of the run log ('' when it does not exist yet). */
+    private function logState(): string
+    {
+        clearstatcache(true, $this->log->path());
+        $stat = @stat($this->log->path());
+
+        return $stat === false ? '' : $stat['size'] . ':' . $stat['mtime'];
+    }
+
+    /** The scheduled scan's systemd unit for this user, or null without systemd. */
+    private static function scanUnit(): ?string
+    {
+        if (Process::which('systemctl') === null || !is_dir('/run/systemd/system')) {
+            return null;
+        }
+
+        $user = function_exists('posix_geteuid') ? (posix_getpwuid(posix_geteuid())['name'] ?? null) : null;
+        $user ??= getenv('USER') ?: null;
+
+        return $user !== null ? "composer-audit@{$user}.service" : null;
+    }
+
+    /** A oneshot scan is "activating" while it runs, then "inactive". */
+    private static function active(string $unit): bool
+    {
+        $state = trim((string) shell_exec('systemctl is-active ' . escapeshellarg($unit) . ' 2>/dev/null'));
+
+        return in_array($state, ['active', 'activating', 'reloading'], true);
     }
 
     private function history(Output $out): int

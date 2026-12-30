@@ -7,3 +7,5 @@ packaging/systemd/composer-audit@.timer   usr/lib/systemd/system/
 packaging/systemd/composer-audit-digest@.service usr/lib/systemd/system/
 packaging/systemd/composer-audit-digest@.timer   usr/lib/systemd/system/
 packaging/completion/composer-audit usr/share/bash-completion/completions/
+packaging/completion/_composer-audit usr/share/zsh/vendor-completions/
+packaging/completion/composer-audit.fish usr/share/fish/vendor_completions.d/

@@ -27,6 +27,9 @@ final class Output
     private bool $tty;
     private bool $color;
 
+    /** While capture() runs, output is collected here instead of written */
+    private ?string $buffer = null;
+
     public function __construct(private bool $quiet = false, ?bool $color = null)
     {
         $this->tty = !$quiet && stream_isatty(STDOUT);
@@ -62,8 +65,24 @@ final class Output
 
     public function write(string $text): void
     {
-        if (!$this->quiet) {
+        if ($this->buffer !== null) {
+            $this->buffer .= $text;
+        } elseif (!$this->quiet) {
             fwrite(STDOUT, $text);
+        }
+    }
+
+    /** Runs $draw and returns what it would have written (for redrawing a screen in one go). */
+    public function capture(callable $draw): string
+    {
+        $previous = $this->buffer;
+        $this->buffer = '';
+
+        try {
+            $draw();
+            return $this->buffer;
+        } finally {
+            $this->buffer = $previous;
         }
     }
 

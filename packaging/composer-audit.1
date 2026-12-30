@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.10.1" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.11.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -145,7 +145,13 @@ whose support has ended or ends soon. With
 .BR \-\-brief ,
 a few lines (used by the shell hook); with
 .BR \-\-history ,
-the last 20 runs. Exits with 1 if the last run found vulnerabilities.
+the last 20 runs. With
+.BR \-\-watch ,
+it stays open and redraws when a run finishes (also with
+.BR \-\-brief ),
+shows when the scheduled scan is running, and quits with Ctrl+C; it needs a
+terminal. Exits with 1 if the last run found vulnerabilities (0 after
+.BR \-\-watch ).
 .TP
 .B digest
 Summarize the
@@ -258,6 +264,10 @@ a short summary.
 .B \-\-history
 .BR status :
 the last 20 runs.
+.TP
+.B \-\-watch
+.BR status :
+stay open and redraw after each run (Ctrl+C quits).
 .TP
 .BI \-\-days " N"
 .BR digest :
@@ -734,6 +744,15 @@ does not enable it; in a root shell run
 .B source /usr/share/bash\-completion/bash_completion
 or uncomment the programmable completion lines in
 .IR /root/.bashrc .
+.TP
+.I /usr/share/zsh/vendor\-completions/_composer\-audit
+.TQ
+.I /usr/share/fish/vendor_completions.d/composer\-audit.fish
+The same completion for zsh (needs
+.B compinit
+in
+.IR ~/.zshrc )
+and fish.
 .SH ENVIRONMENT
 .TP
 .B XDG_CONFIG_HOME

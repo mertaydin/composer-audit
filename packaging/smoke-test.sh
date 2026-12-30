@@ -139,6 +139,8 @@ if [[ "$BIN" == "composer-audit" ]]; then
         [[ -f "/usr/lib/systemd/system/$U" || -f "/lib/systemd/system/$U" ]] || fail "systemd unit not installed: $U"
     done
     [[ -f /usr/share/bash-completion/completions/composer-audit ]] || fail "bash completion not installed"
+    [[ -f /usr/share/zsh/vendor-completions/_composer-audit ]] || fail "zsh completion not installed"
+    [[ -f /usr/share/fish/vendor_completions.d/composer-audit.fish ]] || fail "fish completion not installed"
 fi
 
 # projects --names: plain list, one name per line (used by the completion)
@@ -268,6 +270,18 @@ printf 'base_dir = %s\nfavorites =\n' "$WORK" > "$WORK/nofav.ini"
 [[ $? -eq 2 ]] && grep -q "no favorite projects are set" "$WORK/nofav.log" \
     || fail "--favorites with no favorites: unclear error" "$WORK/nofav.log"
 check status-history status --history
+
+# status --watch: needs a terminal; in one (script) it draws the box and quits on Ctrl+C
+"$BIN" status --watch < /dev/null > "$WORK/watch-notty.log" 2>&1
+[[ $? -eq 2 ]] && grep -q "needs a terminal" "$WORK/watch-notty.log" \
+    || fail "status --watch without a terminal did not return 2" "$WORK/watch-notty.log"
+"$BIN" status --watch --history > "$WORK/watch-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--watch with --history did not return 2" "$WORK/watch-usage.log"
+if command -v script >/dev/null; then
+    timeout -s INT 4 script -qec "$(printf '%q ' "$BIN" --no-color status --watch --brief)" /dev/null > "$WORK/watch.log" 2>&1
+    grep -q "Watching · updated" "$WORK/watch.log" && grep -q "╭─ composer-audit " "$WORK/watch.log" \
+        || fail "status --watch: no box or no watch line" "$WORK/watch.log"
+fi
 
 # Weekly digest from the same log, also as a self-contained page
 check digest         digest --report "$WORK/digest.html"

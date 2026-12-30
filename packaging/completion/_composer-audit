@@ -1,0 +1,81 @@
+#compdef composer-audit
+#
+# zsh completion for composer-audit
+#
+# Installed to /usr/share/zsh/vendor-completions/_composer-audit (in zsh's
+# $fpath on Debian and Ubuntu; needs "autoload -Uz compinit && compinit" in
+# ~/.zshrc, which most setups already have).
+#
+# Completes commands, options, directories for --dir, files for --config and
+# --report, and project names for --only (comma-separated). Project names come
+# from "composer-audit projects --names", honouring --dir and --config already
+# typed on the command line.
+
+_composer_audit_projects() {
+    local -a extra names
+    local i
+    for (( i = 2; i < CURRENT; i++ )); do
+        case ${words[i]} in
+            -d|--dir|--config) extra+=("${words[i]}" "${words[i+1]}") ;;
+            --dir=*|--config=*) extra+=("${words[i]}") ;;
+        esac
+    done
+    names=(${(f)"$(${words[1]} projects --names --no-color "${extra[@]}" 2>/dev/null)"})
+    (( ${#names} )) || return 1
+    _values -s , 'project' $names
+}
+
+_composer-audit() {
+    local -a commands
+    commands=(
+        'audit:composer audit + npm audit + update check'
+        'update-check:are updates available? (does not modify files)'
+        'fix:how to fix the composer advisories of each project'
+        'outdated:outdated direct dependencies'
+        'laravel:Laravel versions and official support status'
+        'php:PHP constraint, installed PHP and platform compatibility'
+        'run:interactive mode (audit, update, commit, push)'
+        'test-email:send a test email'
+        'test-webhook:send a test message to WEBHOOK_URL'
+        'projects:list discovered projects'
+        'doctor:check the installation and settings'
+        'init:first-time setup'
+        'status:result of the last audit run'
+        'shell-hook:bash code that shows the status in the terminal'
+        'digest:summary of the audit runs of the last days'
+        'version:show the version'
+        'help:show the help'
+    )
+
+    _arguments -s \
+        '(-d --dir)'{-d+,--dir=}'[directory containing the projects]:directory:_files -/' \
+        '*--only=[only these projects]:project:_composer_audit_projects' \
+        '--favorites[only favorite projects]' \
+        '(-j --jobs)'{-j+,--jobs=}'[number of parallel scans]:jobs:(1 2 4 8)' \
+        '--square[show results as side-by-side tiles]' \
+        '--report=[save a report]:report file:_files -g "*.(md|csv|json|html)"' \
+        '--notify[notify if issues are found]' \
+        '--notify-email=[send an email to these addresses]:address:' \
+        '--notify-always[notify even if there are no issues]' \
+        '--notify-new[audit: notify only for new vulnerabilities]' \
+        '--min-severity=[count only advisories of this severity or higher]:severity:(low moderate high critical)' \
+        '--no-npm[skip npm audit]' \
+        '--names[projects: print only the names]' \
+        '--brief[status: a few lines]' \
+        '--history[status: the last runs]' \
+        '--watch[status: keep it open and redraw after each run]' \
+        '--days=[digest: length of the period in days]:days:(1 7 14 30)' \
+        '(-y --yes)'{-y,--yes}'[answer yes; fix: apply the changes]' \
+        '(-q --quiet)'{-q,--quiet}'[no output, no prompts]' \
+        '--config=[use this config file]:config file:_files -g "*.ini"' \
+        '--no-color[disable colors]' \
+        '(- *)'{-h,--help}'[show the help]' \
+        '(- *)'{-V,--version}'[show the version]' \
+        '1:command:->command'
+
+    case $state in
+        command) _describe -t commands 'composer-audit command' commands ;;
+    esac
+}
+
+_composer-audit "$@"

@@ -18,7 +18,7 @@ _composer_audit()
     local options="--dir --only --favorites --jobs --square --report --notify
         --notify-email --notify-always --no-npm --yes --quiet --config
         --no-color --help --version --names --notify-new --min-severity
-        --brief --history --days"
+        --brief --history --watch --days"
 
     # --opt=value: complete the value part
     if [[ $cur == --*=* ]]; then
@@ -103,7 +103,7 @@ _composer_audit()
     local i has_command=""
     for ((i = 1; i < cword; i++)); do
         case ${words[i]} in
-            -d | --dir | --only | -j | --jobs | --report | --notify-email | --config | --min-severity)
+            -d | --dir | --only | -j | --jobs | --report | --notify-email | --config | --min-severity | --days)
                 ((i++))
                 ;;
             -*) ;;

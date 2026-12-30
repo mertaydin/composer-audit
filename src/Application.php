@@ -266,10 +266,14 @@ final class Application
             throw new UsageException('--min-severity must be one of: ' . implode(', ', Config::SEVERITIES) . '.');
         }
 
-        foreach (['brief', 'history'] as $option) {
+        foreach (['brief', 'history', 'watch'] as $option) {
             if ($args->has($option) && $args->command !== 'status') {
                 throw new UsageException("--{$option} can only be used with status.");
             }
+        }
+
+        if ($args->has('watch') && $args->has('history')) {
+            throw new UsageException('--watch cannot be used with --history.');
         }
 
         $days = $args->value('days');
@@ -322,7 +326,8 @@ final class Application
           doctor           Check the installation and settings
           init             First-time setup: folder, favorites, e-mail, timer,
                            shell hook (asks step by step)
-          status           Result of the last audit run (--brief, --history)
+          status           Result of the last audit run (--brief, --history);
+                           --watch keeps it open and redraws after each run
           digest           Summary of the audit runs of the last 7 days (--days N);
                            --notify sends it (e-mail with the HTML page, webhook)
           shell-hook       Bash code that shows it in the terminal:

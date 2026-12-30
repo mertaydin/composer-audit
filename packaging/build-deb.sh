@@ -35,6 +35,12 @@ if command -v php >/dev/null; then
     php -r 'exit(parse_ini_file($argv[1], true, INI_SCANNER_RAW) === false ? 1 : 0);' "$ROOT/packaging/config.ini" \
         || { echo "INI error: packaging/config.ini" >&2; exit 1; }
     bash -n "$ROOT/packaging/completion/$PKG" || { echo "Syntax error: packaging/completion/$PKG" >&2; exit 1; }
+    if command -v zsh >/dev/null; then
+        zsh -n "$ROOT/packaging/completion/_$PKG" || { echo "Syntax error: packaging/completion/_$PKG" >&2; exit 1; }
+    fi
+    if command -v fish >/dev/null; then
+        fish -n "$ROOT/packaging/completion/$PKG.fish" || { echo "Syntax error: packaging/completion/$PKG.fish" >&2; exit 1; }
+    fi
 else
     echo "! php not found, syntax check skipped" >&2
 fi
@@ -55,7 +61,9 @@ install -d -m 755 \
     "$TREE/usr/share/doc/$PKG" \
     "$TREE/usr/share/man/man1" \
     "$TREE/usr/lib/systemd/system" \
-    "$TREE/usr/share/bash-completion/completions"
+    "$TREE/usr/share/bash-completion/completions" \
+    "$TREE/usr/share/zsh/vendor-completions" \
+    "$TREE/usr/share/fish/vendor_completions.d"
 
 cp -R "$ROOT/bin" "$ROOT/src" "$APP/"
 install -m 644 "$ROOT/VERSION" "$APP/VERSION"
@@ -83,6 +91,10 @@ install -m 644 "$ROOT/packaging/systemd/$PKG@.service" "$ROOT/packaging/systemd/
 
 # bash completion (loaded on demand by the bash-completion package)
 install -m 644 "$ROOT/packaging/completion/$PKG" "$TREE/usr/share/bash-completion/completions/$PKG"
+
+# zsh and fish completion (in their default search paths on Debian/Ubuntu)
+install -m 644 "$ROOT/packaging/completion/_$PKG" "$TREE/usr/share/zsh/vendor-completions/_$PKG"
+install -m 644 "$ROOT/packaging/completion/$PKG.fish" "$TREE/usr/share/fish/vendor_completions.d/$PKG.fish"
 
 # ---------------- DEBIAN/ ----------------
 
