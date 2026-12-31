@@ -74,6 +74,16 @@ abstract class ScanCommand implements Command
     /** The summary frame arrives open; closes it, prints extra sections, returns the exit code. */
     abstract protected function finish(): int;
 
+    /**
+     * audit: files besides composer.json that make a project (requirements.txt, go.mod)
+     *
+     * @return list<string>
+     */
+    protected function otherMarkers(): array
+    {
+        return [];
+    }
+
     /** Called before tasks are created (e.g. to read options) */
     protected function prepare(): void
     {
@@ -92,14 +102,18 @@ abstract class ScanCommand implements Command
         $this->report = $report;
         $this->frame = new Frame($out);
 
-        $list = (new ProjectFinder($config))->find($args->only(), $args->has('favorites'));
+        $markers = $this->otherMarkers();
+        $list = (new ProjectFinder($config, $markers))->find($args->only(), $args->has('favorites'));
+        $files = ['composer.json', ...$markers];
+        $last = array_pop($files);
+        $marker = 'a ' . ($files !== [] ? implode(', ', $files) . ' or ' : '') . $last;
 
         foreach ($list->notFound as $name) {
-            $out->error("Project not found (no composer.json or no directory): {$name}");
+            $out->error("Project not found (no directory with {$marker}): {$name}");
         }
 
         if ($list->count() === 0) {
-            $out->error($list->emptyReason($config->baseDir(), $args->has('favorites'), $args->only() !== []));
+            $out->error($list->emptyReason($config->baseDir(), $args->has('favorites'), $args->only() !== [], $marker));
             return 2;
         }
 

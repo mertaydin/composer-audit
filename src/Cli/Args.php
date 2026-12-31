@@ -29,6 +29,8 @@ final class Args
         'notify-new'    => [null, false, false],
         'min-severity'  => [null, true,  false],
         'no-npm'        => [null, false, false],
+        'no-pip'        => [null, false, false],
+        'no-go'         => [null, false, false],
         'yes'           => ['y',  false, false],
         'quiet'         => ['q',  false, false],
         'config'        => [null, true,  false],

@@ -1,3 +1,21 @@
+composer-audit (0.12.0) unstable; urgency=medium
+
+  * audit also checks Python and Go projects: directories with a
+    requirements.txt (pip-audit) or a go.mod (govulncheck), with or without
+    a composer.json. A fully pinned requirements.txt is checked without
+    installing anything; for Go only vulnerabilities in called code count.
+  * The tools are found on PATH and in ~/.local/bin, $GOPATH/bin and
+    ~/go/bin (also from the systemd timer); a missing tool is reported, not
+    an error. --no-pip and --no-go skip them.
+  * pip/go results share the npm column (table and tiles) and have their own
+    summary lines, report rows, [ignore] support and --notify-new handling.
+  * doctor shows pip-audit / govulncheck / go and how to install them;
+    projects lists Python and Go projects.
+  * HTML report: the project table has a fixed column order.
+  * Completion for --no-pip and --no-go (bash, zsh, fish).
+
+ -- composer-audit maintainers <maintainers@example.invalid>  Thu, 31 Dec 2026 18:00:00 +0300
+
 composer-audit (0.11.0) unstable; urgency=medium
 
   * status --watch keeps the status on screen (also with --brief): it

@@ -259,6 +259,73 @@ else
     fail "composer update (vulnerable sample project)" "$WORK/setup-vuln.log"
 fi
 
+# Python and Go projects: fake pip-audit / govulncheck print saved output, so
+# the parsing is tested without the real tools or network access
+mkdir -p "$WORK/eco/py" "$WORK/eco/gomod" "$WORK/eco-bin" "$WORK/eco-home" "$WORK/eco-state"
+echo 'requests==2.19.0' > "$WORK/eco/py/requirements.txt"
+printf 'module example.com/gomod\n\ngo 1.21\n' > "$WORK/eco/gomod/go.mod"
+
+cat > "$WORK/eco-pip.json" <<'JSON'
+{"dependencies": [
+  {"name": "requests", "version": "2.19.0", "vulns": [
+    {"id": "PYSEC-2018-28", "fix_versions": ["2.20.0"], "aliases": ["CVE-2018-18074"],
+     "description": "The Requests package before 2.20.0 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect."},
+    {"id": "PYSEC-2018-28", "fix_versions": ["2.20.0"], "aliases": ["CVE-2018-18074"], "description": ""}
+  ]}
+], "fixes": []}
+JSON
+cat > "$WORK/eco-go.json" <<'JSON'
+{"config": {"protocol_version": "v1.0.0", "scanner_name": "govulncheck", "scan_level": "symbol"}}
+{"osv": {"id": "GO-2021-0113", "aliases": ["CVE-2020-28851"], "summary": "Out-of-bounds read in golang.org/x/text/language"}}
+{"finding": {"osv": "GO-2021-0113", "fixed_version": "v0.3.7",
+  "trace": [{"module": "golang.org/x/text", "version": "v0.3.5", "package": "golang.org/x/text/language", "function": "Parse"}]}}
+{"finding": {"osv": "GO-2022-1059", "fixed_version": "v0.3.8", "trace": [{"module": "golang.org/x/text", "version": "v0.3.5"}]}}
+JSON
+
+# pip-audit: a fully pinned requirements.txt must be checked with --no-deps
+printf '#!/bin/sh\ncase " $* " in *" --no-deps "*) ;; *) echo "pinned file without --no-deps: $*" >&2; exit 2 ;; esac\ncat "%s/eco-pip.json"\nexit 1\n' \
+    "$WORK" > "$WORK/eco-bin/pip-audit"
+printf '#!/bin/sh\ncat "%s/eco-go.json"\n' "$WORK" > "$WORK/eco-bin/govulncheck"
+chmod +x "$WORK/eco-bin/pip-audit" "$WORK/eco-bin/govulncheck"
+
+# PATH without any real pip-audit / govulncheck (for the "not installed" case)
+BARE_PATH=""
+IFS=: read -ra DIRS <<< "$PATH"
+for D in "${DIRS[@]}"; do
+    [[ -x "$D/pip-audit" || -x "$D/govulncheck" ]] || BARE_PATH="${BARE_PATH:+$BARE_PATH:}$D"
+done
+
+eco() {
+    local name="$1" want="$2" path="$3"; shift 3
+    local code=0
+    PATH="$path" HOME="$WORK/eco-home" GOPATH="$WORK/eco-home/go" XDG_STATE_HOME="$WORK/eco-state" \
+        "$BIN" --config "$WORK/eco.ini" --no-color audit "$@" > "$WORK/$name.log" 2>&1 || code=$?
+    [[ "$code" == "$want" ]] && echo "✓ $name: exit code $code" || fail "$name: exit code $code, expected $want" "$WORK/$name.log"
+}
+
+printf 'base_dir = %s/eco\n' "$WORK" > "$WORK/eco.ini"
+eco eco-found 1 "$WORK/eco-bin:$BARE_PATH" --report "$WORK/eco.json"
+grep -q "pip: vulnerable" "$WORK/eco-found.log" && grep -q "go: vulnerable" "$WORK/eco-found.log" \
+    || fail "pip/go: no summary line" "$WORK/eco-found.log"
+for ID in PYSEC-2018-28 GO-2021-0113 GO-2022-1059; do
+    grep -q "$ID" "$WORK/eco.json" || fail "pip/go: $ID missing from the report" "$WORK/eco-found.log"
+done
+[[ "$(grep -c '"detail": "PYSEC-2018-28 ' "$WORK/eco.json")" == 1 ]] || fail "pip: duplicate advisory not merged" "$WORK/eco-found.log"
+
+{ printf 'base_dir = %s/eco\n[ignore]\nPYSEC-2018-28 = 2099-12-31\nGO-2021-0113 = 2099-12-31\n' "$WORK"; } > "$WORK/eco.ini"
+eco eco-ignored 0 "$WORK/eco-bin:$BARE_PATH"
+grep -q "muted" "$WORK/eco-ignored.log" || fail "pip/go: ignored advisories not muted" "$WORK/eco-ignored.log"
+
+eco eco-missing 0 "$BARE_PATH"
+grep -q "no pip-audit" "$WORK/eco-missing.log" && grep -q "no govulncheck" "$WORK/eco-missing.log" \
+    || fail "pip/go: missing tools not reported" "$WORK/eco-missing.log"
+
+# --no-pip --no-go: Python and Go only directories are not projects any more
+eco eco-skipped 2 "$WORK/eco-bin:$BARE_PATH" --no-pip --no-go
+grep -q "No project with a composer.json found" "$WORK/eco-skipped.log" || fail "--no-pip --no-go: unexpected output" "$WORK/eco-skipped.log"
+"$BIN" update-check --no-pip > "$WORK/nopip-usage.log" 2>&1
+[[ $? -eq 2 ]] || fail "--no-pip outside audit did not return 2" "$WORK/nopip-usage.log"
+
 # Run log, status and the shell hook (the audit runs above wrote the log)
 "$BIN" --no-color status --brief > "$WORK/status.log" 2>&1
 grep -q "╭─ composer-audit " "$WORK/status.log" || fail "status --brief: no summary of the last run" "$WORK/status.log"

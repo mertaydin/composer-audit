@@ -8,7 +8,7 @@ namespace ComposerAudit\Audit;
 final class Advisory
 {
     public function __construct(
-        public readonly string $source,     // 'composer' | 'npm'
+        public readonly string $source,     // 'composer' | 'npm' | 'pip' | 'go'
         public readonly string $package,
         public readonly string $id,         // CVE, GHSA or advisory ID
         public readonly string $severity,   // as reported (English)

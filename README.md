@@ -2,7 +2,8 @@
 
 A command-line tool that runs `composer audit`, `npm audit`, update checks,
 outdated-package checks, Laravel support status and PHP compatibility checks
-across every PHP project in a directory. Written in plain PHP (only `php-cli`
+across every PHP project in a directory; `audit` also checks Python
+(`pip-audit`) and Go (`govulncheck`) projects. Written in plain PHP (only `php-cli`
 is required) and installed with apt as a `.deb` package.
 
 ## Installation
@@ -52,8 +53,9 @@ page and install it with `sudo apt install ./FILE.deb`.
 - PHP 8.1+ (`php-cli`; no extra extensions needed)
 - composer 2.4+ on PATH (the composer in the Ubuntu 22.04 archive is 2.2 and
   lacks `composer audit`, so it is not a package dependency)
-- Optional: `npm` (npm audit), `git` (commit/push), `curl` (e-mail via SMTP)
-  or `sendmail`, passwordless `sudo` (per-project PHP switching)
+- Optional: `npm` (npm audit), `pip-audit` (Python projects), `govulncheck`
+  and Go (Go projects), `git` (commit/push), `curl` (e-mail via SMTP) or
+  `sendmail`, passwordless `sudo` (per-project PHP switching)
 
 ## Usage
 
@@ -88,6 +90,37 @@ composer-audit outdated --notify-email a@x.com,b@x.com --notify-always
 composer-audit test-email                                    # test the e-mail setup
 composer-audit test-webhook                                  # test WEBHOOK_URL
 ```
+
+### Python and Go projects (audit)
+
+`audit` also finds directories with a `requirements.txt` (Python) or a
+`go.mod` (Go), with or without a `composer.json`, and checks them with
+[pip-audit](https://github.com/pypa/pip-audit) and
+[govulncheck](https://go.dev/doc/security/vuln/). The other commands
+(`update-check`, `fix`, `laravel`, ...) stay composer-only.
+
+```bash
+pipx install pip-audit              # or: pip install --user pip-audit
+go install golang.org/x/vuln/cmd/govulncheck@latest   # needs Go
+composer-audit doctor               # shows whether both were found
+composer-audit audit --no-pip --no-go   # skip them (PHP projects only)
+```
+
+- The tools are looked up on PATH and also in `~/.local/bin` (pip-audit) and
+  `$GOPATH/bin` / `~/go/bin` (govulncheck), so a systemd timer finds them too.
+  A missing tool shows as "no pip-audit" / "no govulncheck"; it does not
+  fail the run.
+- pip-audit: when every line of `requirements.txt` pins an exact version
+  (`name==1.2.3`), it is checked as is (`--no-deps --disable-pip`, fast, no
+  install). Otherwise pip-audit resolves the dependencies in a temporary
+  environment, which takes longer and needs network access.
+- govulncheck: only vulnerabilities in code the project actually calls count.
+  Those in imported code that is not called are listed in the detail line only.
+- These advisories have no severity, so `min_severity` does not hide them
+  (they always count). `[ignore]` works with their IDs (`PYSEC-...`,
+  `GHSA-...`, `GO-...`).
+- In the table, the npm column shows npm, pip and go together
+  (`✗ 3 pkg (pip+go)`); the summary has a line for each.
 
 ### End of support (Laravel and PHP)
 
@@ -459,10 +492,11 @@ src/Project/                project discovery (--only, --favorites, favorites fi
 src/Process/                external command execution (timeout, SIGTERM → SIGKILL)
 src/Command/                commands; ScanCommand is the shared flow of scan commands,
                             InteractiveCommand is the interactive mode (run)
-src/Audit/                  composer / npm / dry-run / outdated output parsers,
+src/Audit/                  composer / npm / pip-audit / govulncheck / dry-run / outdated output parsers,
                             AdvisoryFilter ([ignore], min_severity), AuditState (--notify-new),
                             Version (semver kinds, affected ranges), BlockedUpdate (composer 2.9+)
 src/Runner/                 parallel runner (spinner, Ctrl+C, PHP switch ordering)
+src/Tools/                  composer and scanner lookup (pip-audit, govulncheck, go), error summaries
 src/Php/                    system PHP switching via update-alternatives, PHP version of a binary
 src/Laravel/                Laravel and PHP support calendars (endoflife.date) and support status
 src/Support/                EndOfSupport (audit's end-of-support check, also read by status / digest)
@@ -489,8 +523,8 @@ make run ARGS="projects --favorites"
 ## Packaging
 
 ```bash
-MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.11.0_all.deb
-sudo apt install ./dist/composer-audit_0.11.0_all.deb
+MAINTAINER="Full Name <you@example.com>" make deb   # dist/composer-audit_0.12.0_all.deb
+sudo apt install ./dist/composer-audit_0.12.0_all.deb
 composer-audit doctor
 sudo apt remove composer-audit                       # /etc config is kept (purge removes it)
 ```
@@ -555,9 +589,9 @@ There are two workflows:
 ### Every release
 
 ```bash
-echo 0.11.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
-git commit -am "Release 0.11.0"
-git tag v0.11.0
+echo 0.12.0 > VERSION      # also the .TH line of packaging/composer-audit.1 (make lint checks it)
+git commit -am "Release 0.12.0"
+git tag v0.12.0
 git push && git push --tags
 ```
 
@@ -581,20 +615,20 @@ One-time setup:
 Every release (update `VERSION` and `debian/changelog` first):
 
 ```bash
-dch -v 0.11.0 "Description of changes"      # new changelog entry
+dch -v 0.12.0 "Description of changes"      # new changelog entry
 dch -r ''                                   # mark the entry as released
 DEBFULLNAME="Full Name" DEBEMAIL="you@example.com" make source
 dput ppa:mertaydin/composer-audit dist/source/*_source.changes
 ```
 
 `make source` builds a separate package for each Ubuntu series (`SERIES`,
-default `jammy noble`; e.g. `0.11.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
+default `jammy noble`; e.g. `0.12.0~jammy1`). `DEBFULLNAME`/`DEBEMAIL` must
 match the identity of the GPG key registered on Launchpad. When a new Ubuntu
 release comes out, add it, e.g. `SERIES="jammy noble questing"`.
 
 ## Roadmap
 
-- more ecosystems (pip-audit, govulncheck, container images)
+- container images (e.g. trivy)
 
 ## License
 

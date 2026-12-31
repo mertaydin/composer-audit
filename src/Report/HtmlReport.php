@@ -147,6 +147,11 @@ final class HtmlReport
             return '';
         }
 
+        // Fixed column order; checks not listed here keep their first-seen order at the end
+        $order = array_flip(['composer-audit', 'composer-update', 'npm-audit', 'pip-audit', 'go-audit', 'support']);
+        $seen = array_flip(array_keys($checks));
+        uksort($checks, fn (string $a, string $b): int => [$order[$a] ?? 99, $seen[$a]] <=> [$order[$b] ?? 99, $seen[$b]]);
+
         $head = '<th scope="col">Project</th>';
         foreach (array_keys($checks) as $check) {
             $head .= '<th scope="col">' . self::e($check) . '</th>';

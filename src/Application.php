@@ -291,6 +291,12 @@ final class Application
             throw new UsageException('digest --report writes an HTML page: the file name must end in .html.');
         }
 
+        foreach (['no-pip', 'no-go'] as $option) {
+            if ($args->has($option) && $args->command !== 'audit') {
+                throw new UsageException("--{$option} can only be used with audit.");
+            }
+        }
+
         if ($args->has('names') && $args->command !== 'projects') {
             throw new UsageException('--names can only be used with projects.');
         }
@@ -311,7 +317,8 @@ final class Application
         Usage: {$n} COMMAND [OPTIONS]
 
         Commands:
-          audit            composer audit + npm audit + update check
+          audit            composer audit + npm audit + update check; pip-audit
+                           (requirements.txt) and govulncheck (go.mod) if installed
           update-check     Are updates available? (patch/minor/major; does not
                            modify files)
           fix              How to fix the composer advisories of each project;
@@ -353,6 +360,8 @@ final class Application
           --min-severity LVL   audit, fix: count only advisories of this severity
                                or higher (low, moderate, high, critical)
           --no-npm             Skip npm audit
+          --no-pip             audit: skip pip-audit (Python, requirements.txt)
+          --no-go              audit: skip govulncheck (Go, go.mod)
           --names              projects: print only the names, one per line
           --days N             digest: length of the period in days (default 7)
           -y, --yes            Answer "Y" in interactive mode (except commit/push);

@@ -1,4 +1,4 @@
-.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.11.0" "User Commands"
+.TH COMPOSER\-AUDIT 1 "December 2026" "composer\-audit 0.12.0" "User Commands"
 .SH NAME
 composer\-audit \- composer audit and update checks across many PHP projects
 .SH SYNOPSIS
@@ -17,6 +17,9 @@ and runs checks on all of them in parallel:
 .BR "npm audit" ,
 update checks, outdated packages, Laravel support status and PHP
 compatibility.
+.B audit
+also checks Python and Go projects (see
+.BR "PYTHON AND GO" ).
 Results are shown as a table or as tiles, can be saved as a Markdown, CSV,
 JSON or HTML report, and can be sent by e\-mail.
 .PP
@@ -289,6 +292,16 @@ setting. Lower ones are shown as muted.
 Skip
 .BR "npm audit" .
 .TP
+.B \-\-no\-pip
+audit: skip
+.B pip\-audit
+and do not look for Python projects.
+.TP
+.B \-\-no\-go
+audit: skip
+.B govulncheck
+and do not look for Go projects.
+.TP
 .B \-\-names
 With
 .BR projects :
@@ -409,6 +422,51 @@ in the
 .B \-\-report
 file. An npm package that is only vulnerable through ignored packages is
 muted as well.
+.SH PYTHON AND GO
+.B audit
+also finds directories that contain a
+.I requirements.txt
+(Python) or a
+.I go.mod
+(Go), with or without a
+.IR composer.json ,
+and checks them with
+.B pip\-audit
+and
+.BR govulncheck .
+The other commands stay composer\-only.
+Install the tools with
+.B "pipx install pip\-audit"
+(or
+.BR "pip install \-\-user pip\-audit" )
+and
+.BR "go install golang.org/x/vuln/cmd/govulncheck@latest" .
+They are looked up on PATH and in
+.I ~/.local/bin
+and
+.IR $GOPATH/bin " / " ~/go/bin ;
+.B doctor
+shows whether they were found. A missing tool is shown as
+.I "no pip\-audit"
+or
+.I "no govulncheck"
+and does not fail the run.
+.PP
+When every line of
+.I requirements.txt
+pins an exact version, pip\-audit checks it as is (fast, no install);
+otherwise it resolves the dependencies in a temporary environment, which
+needs network access.
+govulncheck counts only vulnerabilities in code the project calls; those in
+imported code that is not called are only mentioned in the detail line.
+.PP
+These advisories have no severity:
+.B min_severity
+does not hide them.
+.B [ignore]
+works with their IDs (PYSEC\-..., GHSA\-..., GO\-...).
+In the table the npm column shows npm, pip and go together; the summary has a
+line for each.
 .SH NEW VULNERABILITIES ONLY
 With
 .BR \-\-notify ,

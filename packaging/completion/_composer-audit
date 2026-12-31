@@ -60,6 +60,8 @@ _composer-audit() {
         '--notify-new[audit: notify only for new vulnerabilities]' \
         '--min-severity=[count only advisories of this severity or higher]:severity:(low moderate high critical)' \
         '--no-npm[skip npm audit]' \
+        '--no-pip[audit: skip pip-audit (Python)]' \
+        '--no-go[audit: skip govulncheck (Go)]' \
         '--names[projects: print only the names]' \
         '--brief[status: a few lines]' \
         '--history[status: the last runs]' \

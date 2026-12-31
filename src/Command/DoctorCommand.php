@@ -16,6 +16,7 @@ use ComposerAudit\Notify\MailConfig;
 use ComposerAudit\Notify\Webhook;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Report\RunLog;
+use ComposerAudit\Tools\Scanners;
 use ComposerAudit\Process\Process;
 use ComposerAudit\Project\ProjectFinder;
 
@@ -29,6 +30,8 @@ final class DoctorCommand implements Command
     private int $errors = 0;
     private int $warnings = 0;
     private bool $firstSection = true;
+    private int $pythonProjects = 0;
+    private int $goProjects = 0;
 
     public function __construct(private string $version)
     {
@@ -102,12 +105,21 @@ final class DoctorCommand implements Command
             return;
         }
 
-        $list = (new ProjectFinder($config))->find();
+        $list = (new ProjectFinder($config, ['requirements.txt', 'go.mod']))->find();
 
         if ($list->count() === 0) {
-            $this->fail('base_dir', "no project with a composer.json in {$base}");
+            $this->fail('base_dir', "no project with a composer.json, requirements.txt or go.mod in {$base}");
         } else {
             $this->ok('base_dir', "{$base}  ({$list->count()} projects, ★ {$list->favoriteCount()} favorites)");
+        }
+
+        foreach ($list->projects as $p) {
+            $this->pythonProjects += $p->hasRequirements() ? 1 : 0;
+            $this->goProjects += $p->hasGoMod() ? 1 : 0;
+        }
+
+        if ($this->pythonProjects + $this->goProjects > 0) {
+            $this->info('Other languages', "{$this->pythonProjects} Python (requirements.txt), {$this->goProjects} Go (go.mod)");
         }
 
         foreach ($list->missingFavorites as $name) {
@@ -189,6 +201,27 @@ final class DoctorCommand implements Command
         foreach (['npm' => 'npm audit unavailable', 'git' => 'commit/push unavailable'] as $tool => $impact) {
             $path = Process::which($tool);
             $path !== null ? $this->ok($tool, $path) : $this->warn($tool, "not found ({$impact})");
+        }
+
+        $scanners = [
+            ['pip-audit', Scanners::pipAudit(), $this->pythonProjects, 'Python',
+                'pipx install pip-audit  (or: pip install --user pip-audit)'],
+            ['govulncheck', Scanners::govulncheck(), $this->goProjects, 'Go',
+                'go install golang.org/x/vuln/cmd/govulncheck@latest'],
+        ];
+
+        foreach ($scanners as [$tool, $path, $count, $language, $install]) {
+            if ($path !== null) {
+                $this->ok($tool, $path);
+            } elseif ($count > 0) {
+                $this->warn($tool, "not found: {$count} {$language} projects are not checked → {$install}");
+            } else {
+                $this->info($tool, "not found (only needed for {$language} projects)");
+            }
+        }
+
+        if (Scanners::govulncheck() !== null && Scanners::go() === null) {
+            $this->warn('go', 'not found; govulncheck needs the Go toolchain → install Go (go.dev/dl)');
         }
     }
 

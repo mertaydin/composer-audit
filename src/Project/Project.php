@@ -29,4 +29,21 @@ final class Project
     {
         return is_file($this->dir . '/package.json');
     }
+
+    public function hasComposer(): bool
+    {
+        return is_file($this->dir . '/composer.json');
+    }
+
+    /** Python: requirements.txt (pip-audit) */
+    public function hasRequirements(): bool
+    {
+        return is_file($this->dir . '/requirements.txt');
+    }
+
+    /** Go: go.mod (govulncheck) */
+    public function hasGoMod(): bool
+    {
+        return is_file($this->dir . '/go.mod');
+    }
 }

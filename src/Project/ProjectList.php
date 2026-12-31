@@ -37,12 +37,12 @@ final class ProjectList
      * @param bool $favoritesOnly  --favorites was given
      * @param bool $only           --only was given
      */
-    public function emptyReason(string $baseDir, bool $favoritesOnly, bool $only): string
+    public function emptyReason(string $baseDir, bool $favoritesOnly, bool $only, string $marker = 'a composer.json'): string
     {
         $configFiles = Config::SYSTEM_FILE . ' or ' . Config::userFile();
 
         if ($only) {
-            return "None of the projects given with --only has a composer.json in {$baseDir}"
+            return "None of the projects given with --only has {$marker} in {$baseDir}"
                 . ' (list them with: composer-audit projects --names).';
         }
 
@@ -52,11 +52,11 @@ final class ProjectList
         }
 
         if ($favoritesOnly) {
-            return "--favorites: none of the favorites has a composer.json in {$baseDir}: "
+            return "--favorites: none of the favorites has {$marker} in {$baseDir}: "
                 . implode(', ', $this->missingFavorites)
                 . ". Check the names in {$configFiles} (list them with: composer-audit projects --names).";
         }
 
-        return "No project with a composer.json found in {$baseDir} (base_dir in {$configFiles}).";
+        return "No project with {$marker} found in {$baseDir} (base_dir in {$configFiles}).";
     }
 }

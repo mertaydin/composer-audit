@@ -16,7 +16,7 @@ _composer_audit()
 
     local commands="audit update-check fix outdated laravel php run test-email test-webhook projects doctor init status shell-hook digest version help"
     local options="--dir --only --favorites --jobs --square --report --notify
-        --notify-email --notify-always --no-npm --yes --quiet --config
+        --notify-email --notify-always --no-npm --no-pip --no-go --yes --quiet --config
         --no-color --help --version --names --notify-new --min-severity
         --brief --history --watch --days"
 

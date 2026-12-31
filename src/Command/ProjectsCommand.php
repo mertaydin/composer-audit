@@ -11,12 +11,15 @@ use ComposerAudit\Config\Config;
 use ComposerAudit\Report\Report;
 use ComposerAudit\Project\ProjectFinder;
 
-/** Lists the discovered projects (honours --only / --favorites; --names: plain list). */
+/**
+ * Lists the discovered projects (honours --only / --favorites; --names: plain list).
+ * Same selection as audit: a requirements.txt or go.mod also makes a project.
+ */
 final class ProjectsCommand implements Command
 {
     public function execute(Args $args, Config $config, Output $out, Report $report): int
     {
-        $list = (new ProjectFinder($config))->find($args->only(), $args->has('favorites'));
+        $list = (new ProjectFinder($config, ['requirements.txt', 'go.mod']))->find($args->only(), $args->has('favorites'));
 
         // Plain list for scripts and shell completion
         if ($args->has('names')) {
@@ -37,20 +40,29 @@ final class ProjectsCommand implements Command
             ['gray', 28, 'PROJECT'],
             ['gray', 20, 'PHP'],
             ['gray', 10, 'COMPOSER'],
-            ['gray', 11, 'NPM LOCK'],
+            ['gray', 11, 'NPM/PIP/GO'],
         ]);
         $frame->thin();
 
         if ($list->count() === 0) {
-            $frame->line('No project with a composer.json matches the selected criteria.', 'yellow');
+            $frame->line('No project with a composer.json, requirements.txt or go.mod matches the selected criteria.', 'yellow');
         }
 
         foreach ($list->projects as $p) {
+            $lock = is_file($p->dir . '/composer.lock');
+            $other = array_filter([
+                $p->hasPackageLock() ? 'npm' : ($p->hasPackageJson() ? 'nolock' : ''),
+                $p->hasRequirements() ? 'pip' : '',
+                $p->hasGoMod() ? 'go' : '',
+            ]);
+
             $frame->row([
                 ['white', 28, $p->shownName()],
-                [$p->phpBinary !== null ? 'magenta' : 'gray', 20, $p->phpBinary ?? 'default'],
-                [is_file($p->dir . '/composer.lock') ? 'green' : 'yellow', 10, is_file($p->dir . '/composer.lock') ? 'lock' : 'no lock'],
-                [$p->hasPackageLock() ? 'green' : 'gray', 11, $p->hasPackageLock() ? 'yes' : ($p->hasPackageJson() ? 'no' : '-')],
+                $p->hasComposer()
+                    ? [$p->phpBinary !== null ? 'magenta' : 'gray', 20, $p->phpBinary ?? 'default']
+                    : ['gray', 20, '-'],
+                $p->hasComposer() ? [$lock ? 'green' : 'yellow', 10, $lock ? 'lock' : 'no lock'] : ['gray', 10, '-'],
+                [$other !== [] ? 'green' : 'gray', 11, $other !== [] ? implode(' ', $other) : '-'],
             ]);
         }
 
